@@ -57,7 +57,11 @@ function ensureSettings_(ss) {
  * @return {{levelLabels:string[], reset:Object}} levelLabels[0] が Lv.1。reset は resetSettingsFrom_ の戻り値
  */
 function readSettings_(ss) {
-  const table = readTable_(ss, SETTINGS_SHEET_, SETTINGS_REQUIRED_, SETTINGS_REQUIRED_, true);
+  return settingsFromTable_(readTable_(ss, SETTINGS_SHEET_, SETTINGS_REQUIRED_, SETTINGS_REQUIRED_, true));
+}
+
+/** readSettings_ の中身。表（表示されている文字列で読んだもの。無ければ null）から設定を作る。 */
+function settingsFromTable_(table) {
   // 項目名 → その項目の行の値（上から順。同じ項目名の行が複数ありうる）
   const values = new Map();
   if (table) {

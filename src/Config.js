@@ -109,10 +109,15 @@ function getAllowedDomains_() {
 }
 
 function getSpreadsheet_() {
+  return SpreadsheetApp.openById(spreadsheetId_());
+}
+
+/** データベースの Spreadsheet の ID。未設定なら CONFIG エラー。 */
+function spreadsheetId_() {
   const id = getProp_('SPREADSHEET_ID');
   if (!id) {
     console.error('Missing Script Property: SPREADSHEET_ID');
     throw new AppError_('CONFIG', 'データベースの設定が完了していません。管理者に連絡してください。');
   }
-  return SpreadsheetApp.openById(id);
+  return id;
 }

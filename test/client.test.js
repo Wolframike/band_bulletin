@@ -109,11 +109,11 @@ test('楽器の追加：主要楽器の表記にそろえ、重複と件数の�
   assert.equal(d.instruments[0].level, null);
 });
 
-test('アーティストの追加：両方の分類をまたいで重複を止める（全角・大文字小文字の違いも同じとみなす）', () => {
+test('バンドの追加：両方の分類をまたいで重複を止める（全角・大文字小文字の違いも同じとみなす）', () => {
   const d = draft();
   assert.equal(BB.addArtist(d, 'King Gnu', 'wanted').ok, true);
   assert.equal(BB.addArtist(d, 'ＫＩＮＧ　ＧＮＵ', 'acceptable').message, '「ＫＩＮＧ ＧＮＵ」はすでに「やりたい」に入っています。');
-  assert.equal(BB.addArtist(d, '  ', 'wanted').message, 'アーティスト名を入力してください。');
+  assert.equal(BB.addArtist(d, '  ', 'wanted').message, 'バンド名を入力してください。');
   assert.match(BB.addArtist(d, 'a\nb', 'wanted').message, /使えない文字/);
   assert.match(BB.addArtist(d, 'a‏b', 'wanted').message, /使えない文字/);
   assert.equal(BB.addArtist(d, '😀'.repeat(50), 'wanted').ok, true);
@@ -124,7 +124,7 @@ test('アーティストの追加：両方の分類をまたいで重複を止�
   assert.match(BB.addArtist(d, 'もう1組', 'wanted').message, /「やりたい」は 30 件まで/);
 });
 
-test('アーティストの分類の移動', () => {
+test('バンドの分類の移動', () => {
   const d = draft({ wanted: ['A', 'B'], acceptable: ['C'] });
   assert.equal(BB.moveArtist(d, 'wanted', 0).ok, true);
   assert.deepEqual(plain(d), plain(draft({ wanted: ['B'], acceptable: ['C', 'A'] })));
@@ -205,7 +205,7 @@ test('日付：日本時間の年と表示', () => {
   assert.equal(BB.previewProfile(draft({ nickname: ' a ' }), Date.UTC(2026, 11, 31, 15, 0, 0)).confirmedAt, '2027-01-01');
 });
 
-// --- 部員一覧・アーティスト別（ADR-008） ---
+// --- 部員一覧・バンド別（ADR-008） ---
 
 const BOARD = [
   { nickname: 'たなか', enrollmentYear: 2025, instruments: [{ name: 'ギター', level: 3 }, { name: 'ベース', level: 2 }], wanted: ['東京事変'], acceptable: ['King Gnu'], confirmedAt: '2026-12-16' },
@@ -220,7 +220,7 @@ test('部員一覧：条件なし・更新順は受け取った順のまま', ()
   assert.deepEqual(filter({}), [0, 1, 2, 3, 4]);
 });
 
-test('部員一覧：検索はニックネームとアーティスト名の一部。全角・半角と大文字・小文字は区別しない', () => {
+test('部員一覧：検索はニックネームとバンド名の一部。全角・半角と大文字・小文字は区別しない', () => {
   assert.deepEqual(filter({ query: 'KING' }), [0, 1]);
   assert.deepEqual(filter({ query: 'ｋｅｎ' }), [2]);
   assert.deepEqual(filter({ query: 'tokyo' }), [4]);
@@ -228,7 +228,7 @@ test('部員一覧：検索はニックネームとアーティスト名の一�
   assert.deepEqual(filter({ query: 'だれも' }), []);
 });
 
-test('部員一覧：「やりたい」のみは、アーティスト名の一致を「やりたい」に限る（ニックネームの一致はそのまま）', () => {
+test('部員一覧：「やりたい」のみは、バンド名の一致を「やりたい」に限る（ニックネームの一致はそのまま）', () => {
   assert.deepEqual(filter({ query: '東京事変', wantedOnly: true }), [0, 3]);
   assert.deepEqual(filter({ query: 'すずき', wantedOnly: true }), [1]);
   assert.deepEqual(filter({ wantedOnly: true }), [0, 1, 2, 3, 4]);
@@ -276,7 +276,7 @@ test('部員一覧：複数の楽器での修練度順は、「どれか」な�
   assert.equal(BB.levelText(null), '– / 5');
 });
 
-test('アーティスト別：楽器ごとにまとめ、「やりたい」が先、次に修練度の高い順', () => {
+test('バンド別：楽器ごとにまとめ、「やりたい」が先、次に修練度の高い順', () => {
   const r = BB.candidatesByInstrument(BOARD, '東京事変', false, MAINS);
   assert.equal(r.people, 3);
   assert.deepEqual(plain(r.groups.map((g) => [g.group, g.rows.map((x) => [x.nickname, x.level, x.wish])])), [
@@ -287,7 +287,7 @@ test('アーティスト別：楽器ごとにまとめ、「やりたい」が�
   ]);
 });
 
-test('アーティスト別：表記の違いは同じアーティストとみなす。「やりたい」のみ・その他の楽器・空の入力', () => {
+test('バンド別：表記の違いは同じバンドとみなす。「やりたい」のみ・その他の楽器・空の入力', () => {
   const r = BB.candidatesByInstrument(BOARD, 'KING GNU', false, MAINS);
   assert.equal(r.people, 2);
   assert.deepEqual(plain(r.groups.map((g) => g.group)), ['ボーカル', 'ギター', 'ベース']);
@@ -297,7 +297,7 @@ test('アーティスト別：表記の違いは同じアーティストとみ�
   assert.deepEqual(plain(BB.candidatesByInstrument(BOARD, '  ', false, MAINS)), { people: 0, groups: [] });
 });
 
-test('アーティストを選んでいる人の数（本人を除く。表記の違いは同じとみなす）', () => {
+test('バンドを選んでいる人の数（本人を除く。表記の違いは同じとみなす）', () => {
   assert.equal(BB.countChosen(BOARD, '東京事変', 0), 2);
   assert.equal(BB.countChosen(BOARD, 'KING GNU', 0), 1);
   assert.equal(BB.countChosen(BOARD, 'ヨルシカ', 2), 0);

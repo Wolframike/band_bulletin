@@ -367,7 +367,7 @@ test('掲載開始日時が未来なら使わず、来たリセットで上書�
   assert.match(errors(), /掲載開始日時 could not be read/);
 });
 
-test('入力候補：期限切れのプロフィールのアーティスト名は出さない', () => {
+test('入力候補：期限切れのプロフィールのバンド名は出さない', () => {
   const { gas, at, login, mine, saveFresh } = setup();
   assert.equal(saveFresh(login(SUB_B, 'hanako@keio.jp'), { nickname: 'はなこ', wanted: ['ヨルシカ'] }).ok, true);
   const a = login(SUB_A);

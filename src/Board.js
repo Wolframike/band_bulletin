@@ -6,17 +6,55 @@
  * 掲載開始日時より前に確認されたプロフィールは出さない（年度リセット。Reset.js）。
  */
 function api_getBoard() {
-  return apiCall_(() => {
-    const ss = getSpreadsheet_();
-    const table = readTable_(ss, PROFILES_SHEET_, PROFILE_COLUMNS_, PROFILE_PRIVATE_COLUMNS_);
-    const settings = readSettings_(ss);
-    const start = currentListingStart_(ss, settings, Date.now(), false);
+  return apiCall_(() => readBoard_(true));
+}
+
+/**
+ * 掲示板の内容（api_getBoard の data と同じ形）。
+ * 3枚のシートは Sheets API の1回の呼び出しで読む。失敗したら SpreadsheetApp で読む（ADR-013）。
+ * @param {boolean} mayWrite false なら Spreadsheet に何も書かない（doGet 用）。
+ *   その場合、掲載開始日時を Settings に書く必要があれば（リセットの直後の数回）null を返す。
+ *   呼び出し側（画面）は api_getBoard で取り直し、そちらが書く。
+ */
+function readBoard_(mayWrite) {
+  const t = readBoardTables_();
+  const settings = settingsFromTable_(t.settings);
+  const now = Date.now();
+  let start = listingStartMs_(settings.reset, now);
+  if (listingStartNeedsWrite_(settings.reset, start, now)) {
+    if (!mayWrite) return null;
+    start = currentListingStart_(t.ss || getSpreadsheet_(), settings, now, false);
+  }
+  return {
+    profiles: listedProfiles_(t.profiles, blacklistFromTable_(t.blacklist), start).map(publicProfileView_),
+    levelLabels: settings.levelLabels,
+    mainInstruments: MAIN_INSTRUMENTS_.slice(),
+  };
+}
+
+/**
+ * 掲示板に使う3枚の表（Profiles・Settings・Blacklist）。無いシートは null。
+ * Sheets API で読めなければ（シートが無いときを含む）、SpreadsheetApp で読み、ss も返す。
+ * @return {{profiles:?Object, settings:?Object, blacklist:?Object, ss:?Object}}
+ */
+function readBoardTables_() {
+  const id = spreadsheetId_();
+  const v = batchReadValues_(id, [PROFILES_SHEET_, SETTINGS_SHEET_, BLACKLIST_SHEET_]);
+  if (v) {
     return {
-      profiles: listedProfiles_(table, readBlacklist_(ss), start).map(publicProfileView_),
-      levelLabels: settings.levelLabels,
-      mainInstruments: MAIN_INSTRUMENTS_.slice(),
+      profiles: tableFromValues_(null, PROFILES_SHEET_, v[0], PROFILE_COLUMNS_, PROFILE_PRIVATE_COLUMNS_),
+      settings: tableFromValues_(null, SETTINGS_SHEET_, v[1], SETTINGS_REQUIRED_, SETTINGS_REQUIRED_),
+      blacklist: tableFromValues_(null, BLACKLIST_SHEET_, v[2], BLACKLIST_COLUMNS_, ['メールアドレス']),
+      ss: null,
     };
-  });
+  }
+  const ss = SpreadsheetApp.openById(id);
+  return {
+    profiles: readTable_(ss, PROFILES_SHEET_, PROFILE_COLUMNS_, PROFILE_PRIVATE_COLUMNS_),
+    settings: readTable_(ss, SETTINGS_SHEET_, SETTINGS_REQUIRED_, SETTINGS_REQUIRED_, true),
+    blacklist: readTable_(ss, BLACKLIST_SHEET_, BLACKLIST_COLUMNS_, ['メールアドレス']),
+    ss,
+  };
 }
 
 /**

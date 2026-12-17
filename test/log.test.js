@@ -88,7 +88,7 @@ test('公開・編集・非公開：変わった項目だけを短く書く', ()
   ]);
 });
 
-test('アーティストを「興味あり」から「やりたい」へ移すと、両方に書く', () => {
+test('バンドを「興味あり」から「やりたい」へ移すと、両方に書く', () => {
   const { login, save, logRows } = setup();
   const token = login();
   assert.equal(save(token).ok, true);

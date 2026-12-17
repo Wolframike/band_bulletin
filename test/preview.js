@@ -10,6 +10,8 @@
  *   #new（未登録）、#existing（登録済み・既定）、#conflict（保存すると CONFLICT）、
  *   #expired（保存するとログイン切れ）、#hidden（管理者が非表示）、#loggedout（ログイン前）、#empty（掲載が0人）、
  *   #reset（年度リセットで掲載期限切れ）、#stale（画面を開いた後にリセットが来て、最初の保存が RESET）
+ * - 本物の doGet と同じく、掲示板の内容を最初から画面に入れておく。#fetch では入れず、画面が api_getBoard で取る
+ *   （doGet が読めなかったとき・リセットの直後と同じ）。
  * - 入力の検証はサーバーと同じではない（空白の整理と楽器名の表記の統一だけを真似る）。本当の確認は実機で行う。
  */
 const fs = require('node:fs');
@@ -66,7 +68,7 @@ const fake = `<script>
       list.sort(function (a, b) { return a.confirmedAt < b.confirmedAt ? 1 : a.confirmedAt > b.confirmedAt ? -1 : 0; });
       return { ok: true, data: { profiles: list, levelLabels: LABELS, mainInstruments: MAINS } };
     },
-    // 入力候補は、本人を除いた掲載中のアーティスト名（本物と同じ）
+    // 入力候補は、本人を除いた掲載中のバンド名（本物と同じ）
     api_getMyProfile: function () {
       var others = [];
       board.forEach(function (p) { others = others.concat(p.wanted, p.acceptable); });
@@ -119,6 +121,8 @@ const fake = `<script>
     }
   };
   window.google = { script: { run: runner(null, null), history: history } };
+  // doGet が入れる掲示板の内容（下の BOOT で使う）
+  window.__previewBoard = scenario === 'fetch' ? null : api.api_getBoard().data;
   try {
     if (scenario === 'loggedout') sessionStorage.removeItem('bb_session');
     else sessionStorage.setItem('bb_session', JSON.stringify({ token: 'p'.repeat(64), expiresAt: Date.now() + 7200000, user: { email: 'taro@keio.jp', hd: 'keio.jp' } }));
@@ -128,7 +132,7 @@ const fake = `<script>
 `;
 
 const filled = html
-  .replace('<?!= bootJson ?>', JSON.stringify({ view: 'home', callback: null }))
+  .replace('<?!= bootJson ?>', '{ "view": "home", "callback": null, "board": window.__previewBoard }')
   .replace('<script>\n  const BOOT', fake + '<script>\n  const BOOT');
 // 部品のファイルは GAS でもテンプレートとして評価しない（中に Lit の "<?>" がある）ので、確認の後で入れる
 if (filled === html || filled.replace('<?!= materialWeb ?>', '').includes('<?')) throw new Error('Index.html の形が想定と違う');

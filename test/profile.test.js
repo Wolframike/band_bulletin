@@ -183,14 +183,14 @@ const INVALID = [
   ['楽器が配列でない', input({ instruments: 'ギター' })],
   ['楽器が11件', input({ instruments: Array.from({ length: 11 }, (_, i) => ({ name: '楽器' + i, level: 1 })) })],
   ['同じ楽器（半角カナ）', input({ instruments: [{ name: 'ギター', level: 3 }, { name: 'ｷﾞﾀｰ', level: 2 }] })],
-  ['同じアーティストが両方の分類に（全角・大文字小文字の違い）', input({ wanted: ['King Gnu'], acceptable: ['ＫＩＮＧ　ＧＮＵ'] })],
-  ['アーティストが31件', input({ wanted: Array.from({ length: 31 }, (_, i) => 'A' + i) })],
-  ['アーティスト名が51文字', input({ wanted: [longArtist] })],
-  ['アーティスト名が文字列でない', input({ wanted: [1] })],
-  ['アーティスト名が空', input({ acceptable: [' '] })],
+  ['同じバンドが両方の分類に（全角・大文字小文字の違い）', input({ wanted: ['King Gnu'], acceptable: ['ＫＩＮＧ　ＧＮＵ'] })],
+  ['バンドが31件', input({ wanted: Array.from({ length: 31 }, (_, i) => 'A' + i) })],
+  ['バンド名が51文字', input({ wanted: [longArtist] })],
+  ['バンド名が文字列でない', input({ wanted: [1] })],
+  ['バンド名が空', input({ acceptable: [' '] })],
   ['ニックネームの途中に改行', input({ nickname: 'a\nb' })],
   ['ニックネームに右から左への記号（U+200F）', input({ nickname: 'a\u200fb' })],
-  ['アーティスト名の途中にタブ', input({ wanted: ['a\tb'] })],
+  ['バンド名の途中にタブ', input({ wanted: ['a\tb'] })],
 ];
 for (const [name, value] of INVALID) {
   test(`入力の検証：${name} → VALIDATION（書き込まない）`, () => {
@@ -665,7 +665,7 @@ function revOf_(gas, token) {
   return gas.call('api_getMyProfile', token).data.profile.revision;
 }
 
-test('入力候補：掲示板に出ている他の部員のアーティスト名だけを返し、本人の分は含めない', () => {
+test('入力候補：掲示板に出ている他の部員のバンド名だけを返し、本人の分は含めない', () => {
   const { gas, login, save } = setup();
   const a = login(SUB_A, 'a@keio.jp');
   const revA = save(a, input({ nickname: 'A', wanted: ['適当な文字列', '東京事変'], acceptable: [] })).data.profile.revision;

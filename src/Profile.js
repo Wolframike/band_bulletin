@@ -45,7 +45,7 @@ function api_getMyProfile(token) {
     const blacklist = readBlacklist_(ss);
     const start = currentListingStart_(ss, readSettings_(ss), Date.now(), false);
     const found = table ? findProfileRow_(table, user.sub) : null;
-    // アーティスト名の入力候補：掲示板に出ている他の部員の名前（掲示板で公開済みの値だけ）。
+    // バンド名の入力候補：掲示板に出ている他の部員の名前（掲示板で公開済みの値だけ）。
     // 本人の分を含めると、消した名前が候補として残るため除く。
     const otherArtists = [];
     listedProfiles_(table, blacklist, start).forEach((p) => {
@@ -306,15 +306,15 @@ function validateProfileInput_(input, nowMs) {
   const seenArtists = new Set();
   const artists = (list, label) =>
     listOf_(list, label, ARTISTS_PER_LIST_MAX_, bad).map((raw) => {
-      const name = cleanText_(raw, 'アーティスト名', ARTIST_NAME_MAX_LEN_, bad);
-      if (name === '') bad('アーティスト名が空の行があります。');
+      const name = cleanText_(raw, 'バンド名', ARTIST_NAME_MAX_LEN_, bad);
+      if (name === '') bad('バンド名が空の行があります。');
       const key = textKey_(name);
-      if (seenArtists.has(key)) bad('同じアーティストが2回入っています：' + name);
+      if (seenArtists.has(key)) bad('同じバンドが2回入っています：' + name);
       seenArtists.add(key);
       return name;
     });
-  const wanted = artists(input.wanted, '「やりたい」アーティスト');
-  const acceptable = artists(input.acceptable, '「興味あり」アーティスト');
+  const wanted = artists(input.wanted, '「やりたい」バンド');
+  const acceptable = artists(input.acceptable, '「興味あり」バンド');
 
   return { nickname, enrollmentYear, instruments, wanted, acceptable, published };
 }

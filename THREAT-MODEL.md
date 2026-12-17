@@ -4,7 +4,7 @@
 下書き（2026-12-17、Opus 5.5 が作成）。運営が読むまでは確定ではない。`(assumed)` は、リポジトリから確かめられない前提。
 
 ## System
-慶應義塾大学のバンドサークルの部員が、ニックネーム・楽器と修練度・演奏したいアーティストを載せる掲示板。
+慶應義塾大学のバンドサークルの部員が、ニックネーム・楽器と修練度・演奏したいバンドを載せる掲示板。
 Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一般 Google アカウントの権限で動く（`executeAs: USER_DEPLOYING`、`access: ANYONE_ANONYMOUS`）。
 データは同じアカウントの Spreadsheet（Profiles・Settings・Blacklist シート）にある。ログインは Google OIDC（認可コード + PKCE）で、ID トークンの `hd` が keio.jp のときだけ通す。
 画面（`src/Index.html`）は Google の配信元の iframe の中で動き、サーバー関数は `google.script.run` で呼ばれる。末尾が `_` でないトップレベル関数は、誰でも任意の引数で直接呼べる。
@@ -28,7 +28,7 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 - W1 P1・P2 が、他人の行を作る・更新する・非公開にする、または自分以外の `sub` で保存できる経路。Where: S2, S3.
 - W2 P1・P2 が、keio.jp 以外のアカウント、または期限切れ・使用済みの state・コード・セッションでログインを完了できる経路。Where: S2.
 - W3 公開 API の戻り値や画面への埋め込みから、A1・A3・A4 が漏れる経路（エラーメッセージ・ログを含む）。Where: S1, S2, S3.
-- W4 利用者の入力（ニックネーム・楽器名・アーティスト名、URL のクエリ）が、他の閲覧者の画面でスクリプトや HTML として解釈される経路（XSS）。Where: S1, S4.
+- W4 利用者の入力（ニックネーム・楽器名・バンド名、URL のクエリ）が、他の閲覧者の画面でスクリプトや HTML として解釈される経路（XSS）。Where: S1, S4.
 - W5 利用者の入力が Spreadsheet で数式・数値・日付として解釈される経路（数式インジェクション）。Where: S3.
 - W6 同時の保存や、セッションの再利用・競合で、行が重複する・壊れる・古い内容で上書きされる経路。Where: S3.
 - W7 匿名の P1 だけで、無料枠を使い切らせて全員を止められる経路。ただし N1 を除く。Where: S1, S2.
@@ -46,12 +46,12 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 ### S1 画面の配信と URL のクエリ
 - paths: `src/Main.js`, `src/Util.js`, `src/Config.js`
 - reached by: P1, P2, P3
-- input: `doGet(e)` の `e.parameter`（任意の文字列）
+- input: `doGet(e)` の `e.parameter`（任意の文字列）。通常のアクセスでは、S3 の掲示板の読み取り（`readBoard_(false)`）の結果も入る（部員が書いたニックネーム・バンド名を含む。ADR-013）
 - invariants:
   - I1 クエリの値は形式を確かめたものだけを画面に渡す。Enforced: `src/Main.js` `sanitizeCallbackParams_`。
   - I2 画面の `<script>` に埋め込む値は、`<` `>` `&` と U+2028・U+2029 をエスケープする。Enforced: `src/Util.js` `jsonForScript_`。
-  - I3 `doGet` は書き込みをしない。Enforced: `src/Main.js` `doGet`。
-- sinks: `HtmlService.createTemplateFromFile('Index')` のテンプレート評価
+  - I3 `doGet` は書き込みをしない。掲示板は書かない形（`readBoard_(false)`）で読み、掲載開始日時を書く必要があれば入れない。Enforced: `src/Main.js` `doGet`、`src/Board.js` `readBoard_`。
+- sinks: `HtmlService.createTemplateFromFile('Index')` のテンプレート評価。`const BOOT` に埋め込む掲示板の内容（`publicProfileView_` の項目だけ。`src/Index.html`）
 
 ### S2 ログイン（OIDC）とセッション
 - paths: `src/Auth.js`
@@ -69,7 +69,7 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 ### S3 プロフィールの読み書きと掲示板の取得
 - paths: `src/Profile.js`, `src/Board.js`, `src/Store.js`, `src/Settings.js`, `src/Blacklist.js`, `src/Reset.js`, `src/Log.js`
 - reached by: P1（`api_getBoard`）、P3（`api_getMyProfile`・`api_saveMyProfile`）、P4（Spreadsheet の直接編集）
-- input: `api_saveMyProfile` の `input`（任意の JSON 値）・`expectedRevision`・`listingStart`、セッショントークン。P4 が編集したシートの値（Settings は表示されている文字列で読む）。
+- input: `api_saveMyProfile` の `input`（任意の JSON 値）・`expectedRevision`・`listingStart`、セッショントークン。P4 が編集したシートの値（Settings は表示されている文字列で読む）。掲示板の読み取り（`readBoard_`）は、3枚を Sheets API の1回の呼び出し（`batchReadValues_`）で読み、失敗したら SpreadsheetApp で読む（ADR-013）。匿名の P1 がページを開くたびに、運営アカウントの Sheets API の読み取り枠（毎分60回）を1回使う。枠を使い切っても、SpreadsheetApp で読むので遅くなるだけで、掲示板は止まらない。Sheets API で読んだ表にはシートが付かない（`sheet: null`）ので、この経路からは書けない。拡張サービスを有効にしても、`oauthScopes` は明示したまま変わらず、権限は増えない。
 - 匿名の P1 の読み取り（`api_getBoard`）でも、リセットが来た後の最初の数回は、Settings の「掲載開始日時」の値を書く。行が無ければ、足りない初期値の行もまとめて足す（`ensureSettings_`。スクリプトロックを最長2秒待つ）。書く値は Settings と時刻だけで決まり、呼び出す人には変えられない。
 - invariants:
   - I10 更新する行は、セッションの `sub` だけで決める。クライアントが送る ID やメールアドレスは使わない。Enforced: `src/Auth.js` `requireSessionUser_`、`src/Profile.js` `findProfileRow_`。
@@ -77,7 +77,7 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
   - I12 Spreadsheet に書く文字列は先頭に `'` を付け、数式・数値・日付として解釈させない。Enforced: `src/Store.js` `cellValue_`、`writeCells_`。
   - I13 保存はスクリプトロックの中で、読み直した行と `expectedRevision` を照合してから書く。Enforced: `src/Util.js` `withScriptLock_`、`src/Profile.js` `api_saveMyProfile`。
   - I14 公開の取得は公開してよい項目だけを明示的に選んで返す（`UserId`・`Email` を返さない）。Enforced: `src/Board.js` `publicProfileView_`、`src/Profile.js` `ownProfileView_`。
-  - I15 見出しの重複や必須の見出しの欠けがあれば、推測で読まずに止める（非公開の列を公開の項目として返さないため）。Enforced: `src/Store.js` `readTable_`。
+  - I15 見出しの重複や必須の見出しの欠けがあれば、推測で読まずに止める（非公開の列を公開の項目として返さないため）。Sheets API で読んだ値も同じ検査を通す。Enforced: `src/Store.js` `readTable_`・`tableFromValues_`。
   - I16 管理者の非表示（`HiddenByAdmin`）は本人の保存で解除されない。Enforced: `src/Profile.js` `api_saveMyProfile`。
   - I19 `Blacklist` シートにアドレスがある部員は、本人の設定にかかわらず掲示板と他人の入力候補に出ない。照合は、その部員が最後に保存したときの `Email` で行う（`sub` ではない）。シートの見出しが壊れていれば、読み取り（掲示板・編集画面）も保存も止め、保存で見出しを足して直すことはしない。Enforced: `src/Board.js` `isHiddenByAdmin_`・`listedProfiles_`、`src/Blacklist.js` `readBlacklist_`・`ensureBlacklist_`。
   - I20 確認日時（`ConfirmedAt`）が掲載開始日時より前のプロフィールは、掲示板と他人の入力候補に出ない。掲載開始日時は、来たリセットと Settings の「掲載開始日時」のうち最も新しいもの（未来の値はその時刻まで使わず、それより前に来たリセットで上書きする）で、進んだら Settings に書く。後でリセットの設定を変えても戻らず、戻るのは P4 が「掲載開始日時」を書き換えたときだけ。リセットをまたいだ古い画面からの公開の保存は止める（`RESET`）。Settings の見出しが壊れていれば、読み取りも保存も止める。Enforced: `src/Reset.js` `listingStartMs_`・`currentListingStart_`・`writeListingStart_`・`isExpired_`、`src/Board.js` `isListed_`、`src/Profile.js` `api_saveMyProfile`、`src/Settings.js` `readSettings_`・`ensureSettings_`。

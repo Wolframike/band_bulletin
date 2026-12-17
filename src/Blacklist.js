@@ -31,7 +31,11 @@ function ensureBlacklist_(ss) {
  * @return {Set<string>}
  */
 function readBlacklist_(ss) {
-  const table = readTable_(ss, BLACKLIST_SHEET_, BLACKLIST_COLUMNS_, ['メールアドレス']);
+  return blacklistFromTable_(readTable_(ss, BLACKLIST_SHEET_, BLACKLIST_COLUMNS_, ['メールアドレス']));
+}
+
+/** readBlacklist_ の中身。表（無ければ null）から集合を作る。 */
+function blacklistFromTable_(table) {
   const keys = new Set();
   if (!table) return keys;
   if (table.header.some((h) => h.indexOf('@') >= 0 || h.indexOf('＠') >= 0)) {

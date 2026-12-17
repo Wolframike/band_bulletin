@@ -6,7 +6,7 @@ The app runs entirely on Google Apps Script and Google Sheets, so hosting costs 
 
 ## Status
 
-- Live: deployment version 12 (2026-12-17). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
+- Live: deployment version 17 (2026-12-17). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
 - Next: Phase 5, testing with members and the release.
 
 ## Architecture
@@ -14,6 +14,7 @@ The app runs entirely on Google Apps Script and Google Sheets, so hosting costs 
 ```
 Browser (page served by HtmlService)
  ├─ google.script.run ────────────────▶ Apps Script web app (runs as the club account)
+ │                                        ├─ Sheets API ─────▶ Profiles / Settings / Blacklist (board read)
  │                                        ├─ SpreadsheetApp ─▶ Profiles / Settings / Blacklist / Log
  │                                        ├─ CacheService ───▶ login state, sessions, rate-limit counters
  │                                        └─ UrlFetchApp ────▶ Google token endpoint
@@ -32,15 +33,15 @@ This is a standalone Apps Script project; it is not bound to the Spreadsheet, wh
 | UI | Plain JavaScript; Material Web 2.5.0 components bundled by esbuild into `src/MaterialWeb.html`; Roboto and Material Symbols from Google Fonts |
 | Sign-in | Google OpenID Connect, authorization code flow with PKCE, completed on the server |
 | Sessions | Random 64-hex-character tokens stored in `CacheService` for 2 hours; the page keeps its token in `sessionStorage` |
-| Database | One private Google Spreadsheet |
+| Database | One private Google Spreadsheet. The board reads its three sheets with one Sheets API call (advanced service, v4) and falls back to `SpreadsheetApp`; everything else uses `SpreadsheetApp` |
 | Tooling | clasp 3.3.0; Node.js 20 or later for tests (`node:test`, no dependencies) |
 
 ## Repository layout
 
 ```
 src/                    Apps Script sources (clasp rootDir)
-  appsscript.json       Manifest: time zone, OAuth scopes, web app settings
-  Main.js               doGet: renders the page and validates the OAuth callback parameters
+  appsscript.json       Manifest: time zone, OAuth scopes, web app settings, the Sheets advanced service
+  Main.js               doGet: renders the page (with the board embedded) and validates the OAuth callback parameters
   Auth.js               Sign-in, ID token claim checks, sessions
   Profile.js            The member's own profile: read, validate, save
   Board.js              Public board: listing rules and the allowlist of public fields
@@ -48,7 +49,7 @@ src/                    Apps Script sources (clasp rootDir)
   Settings.js           Settings sheet: defaults and parsing
   Blacklist.js          Blacklist sheet: hide members by address
   Log.js                Log sheet: one row for each save that changes something
-  Store.js              Sheet I/O: columns by header name, strings written as text
+  Store.js              Sheet I/O: columns by header name, strings written as text, the one-call Sheets API read
   Config.js             Limits, constants, Script Properties access
   Util.js               Response envelope, script lock, rate limits, encoding helpers
   Index.html            The single-page UI
@@ -69,7 +70,7 @@ These are the only functions the page can call (ADR-003). Every other function n
 
 | Function | Auth | Purpose |
 |---|---|---|
-| `doGet(e)` | none | Returns the page. On the OAuth redirect, passes the shape-checked `code`, `state` and `error` to the page. Never writes data and never exchanges the code. |
+| `doGet(e)` | none | Returns the page. On a plain visit, embeds the board (the same data as `api_getBoard`) so the page needs no second round trip; it leaves the board out when the read fails or when the listing start must be written, and the page then calls `api_getBoard` (ADR-013). On the OAuth redirect, passes the shape-checked `code`, `state` and `error` to the page. Never writes data and never exchanges the code. |
 | `api_getBoard()` | none | Listed profiles (public fields only), skill-level labels, main instruments |
 | `api_beginLogin()` | none | Creates the state, nonce, PKCE verifier and browser binding value; returns the Google authorization URL |
 | `api_completeLogin(code, state, binding)` | none | Consumes the state, exchanges the code, checks the ID token, issues a session |
@@ -160,6 +161,7 @@ A member whose profile has dropped off sees a notice in the editor and can re-li
 - **Ambiguous sheets fail closed**: a duplicated header, or a missing required header (such as `UserId` or `Email`) on a sheet with data, causes a `CONFIG` error instead of possibly returning private values.
 - **Input**: the server validates every field. Text is normalized to NFC and runs of whitespace are collapsed. Control characters and bidirectional formatting characters are rejected. Lengths count code points. Duplicates are compared after NFKC and lowercasing.
 - **Rate limits** (fixed 10-minute windows in `CacheService`): 20 saves per user; 300 sign-in starts and 60 code exchanges across the whole script.
+- **Board read**: one `Sheets.Spreadsheets.Values.batchGet` call for `Profiles`, `Settings` and `Blacklist` (`UNFORMATTED_VALUE`, with dates as their displayed strings), shaped like the `SpreadsheetApp` read. The Sheets API allows 60 read requests per minute per user, and every call counts against the club account. When the call fails (over the quota, a missing sheet, a service error), the board is read with `SpreadsheetApp` instead, which is slower but gives the same result (ADR-013).
 
 ## Configuration
 
@@ -215,6 +217,10 @@ clasp -u circle update-deployment <deploymentId> -d "<summary>"
 | 10 | 2026-12-17 | Phase 4: annual and extra resets (ADR-011) |
 | 11 | 2026-12-17 | `Log` sheet; fixes from the audit and independent reviews (ADR-012) |
 | 12 | 2026-12-17 | Board filter: several instruments, matched by any or all (ADR-008) |
+| 13 | 2026-12-17 | The page arrives with the board embedded, one round trip fewer (ADR-013) |
+| 14, 15 | 2026-12-17 | Temporary measurement deployments for the Sheets API; deleted after use, never served to members (ADR-013) |
+| 16 | 2026-12-17 | The board reads its three sheets with one Sheets API call, falling back to `SpreadsheetApp` (ADR-013) |
+| 17 | 2026-12-17 | UI wording: 「アーティスト」 is now 「バンド」 (ADR-007) |
 
 ### Resources
 

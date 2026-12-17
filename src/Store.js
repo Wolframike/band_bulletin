@@ -31,7 +31,14 @@ function readTable_(ss, name, columns, required, displayed) {
   const sheet = ss.getSheetByName(name);
   if (!sheet) return null;
   const range = sheet.getDataRange();
-  const values = displayed ? range.getDisplayValues() : range.getValues();
+  return tableFromValues_(sheet, name, displayed ? range.getDisplayValues() : range.getValues(), columns, required);
+}
+
+/**
+ * 読んだ値（行ごとの配列）から、readTable_ と同じ形の表を作る。検査（見出しの重複・不足）も readTable_ と同じ。
+ * @param {?Object} sheet 書き込みに使うシート。batchReadValues_ で読んだ値なら null（読み取りにだけ使う）
+ */
+function tableFromValues_(sheet, name, values, columns, required) {
   const header = (values[0] || []).map((h) => String(h).trim());
   let width = header.length;
   while (width > 0 && header[width - 1] === '') width--;
@@ -65,6 +72,44 @@ function readTable_(ss, name, columns, required, displayed) {
     throw new AppError_('CONFIG', 'データベースのシートの見出しが足りません。管理者に連絡してください。');
   }
   return { sheet, header: header.slice(0, width), col, rows, width, usedWidth };
+}
+
+/**
+ * Sheets API（拡張サービス）で、いくつかのシートを1回の呼び出しで読む（掲示板の読み取りを速くするため。ADR-013）。
+ * 値の形を、今の読み方（readTable_）にそろえる。
+ * - 数値・真偽値・文字列はそのまま、日時だけ表示の文字列で受け取る（UNFORMATTED_VALUE と FORMATTED_STRING）。
+ *   本番のデータで、Settings 以外は Range.getValues と、Settings は getDisplayValues と同じ値になった（2026-12-17）。
+ *   違うのは、日時のセル（getValues は Date、こちらは表示の文字列）と、Settings の数値・真偽値のセル
+ *   （表示の書式を通らない）である。どちらも掲示板の読み取りでは使わない形である。
+ * - 返らない末尾の空のセル・空の行（"empty trailing rows and columns will not be included"）は '' で補い、
+ *   すべての行を同じ長さにする（Range.getValues と同じ）。
+ * 失敗したら（シートが無い・毎分の上限・サービスの障害）null を返す。呼び出し側は SpreadsheetApp で読み直す。
+ * @param {string[]} names シート名
+ * @return {?Array<Array<Array>>} names と同じ順の、シートごとの値
+ */
+function batchReadValues_(id, names) {
+  let res;
+  try {
+    res = Sheets.Spreadsheets.Values.batchGet(id, {
+      ranges: names,
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'FORMATTED_STRING',
+    });
+  } catch (e) {
+    // 文言には値が含まれない（上限・範囲の名前・サービスの障害）。何が起きたかを残す
+    console.warn('Sheets API read failed, using SpreadsheetApp instead: ' + String(e && e.message).slice(0, 300));
+    return null;
+  }
+  const ranges = (res && res.valueRanges) || [];
+  if (ranges.length !== names.length) {
+    console.warn('Sheets API returned ' + ranges.length + ' ranges for ' + names.length + ', using SpreadsheetApp instead.');
+    return null;
+  }
+  return ranges.map((r) => {
+    const rows = (r && r.values) || [];
+    const width = rows.reduce((m, row) => Math.max(m, row.length), 0);
+    return rows.map((row) => row.concat(Array(width - row.length).fill('')));
+  });
 }
 
 /** 行から見出し名の列の値を取り出す。列が無ければ空文字。 */

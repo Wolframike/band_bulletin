@@ -84,7 +84,7 @@
     .banner { padding: 16px; border-radius: 12px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
     .banner.warn { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
     .banner.ng { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
-    /* 楽器・アーティストの一覧：M3 のリスト項目の値（高さ 56px、上下 12px、左右 16px、区切り線 outline-variant） */
+    /* 楽器・バンドの一覧：M3 のリスト項目の値（高さ 56px、上下 12px、左右 16px、区切り線 outline-variant） */
     .entries { list-style: none; margin: 0; padding: 0; }
     .entry + .entry { border-top: 1px solid var(--md-sys-color-outline-variant); }
     .entry-head { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 12px 16px; }
@@ -96,14 +96,14 @@
     .entries.framed .entry { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; }
     .entries.framed .entry-head { min-height: 40px; padding: 4px 4px 0 16px; }
     .entries.framed .entry-field { padding: 4px 16px 12px; }
-    /* アーティストの一覧は、Material の密度 -4（1段階 4px。行の高さ 56px → 40px） */
+    /* バンドの一覧は、Material の密度 -4（1段階 4px。行の高さ 56px → 40px） */
     .entries.compact .entry-head { min-height: 40px; padding: 4px 4px 4px 16px; }
     .entries.compact .entry.empty { padding: 8px 16px; }
     /* 名前の右に並べるボタン（移す・削除） */
     .entry-end { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     /* 一覧のボタンは M3 のボタンの XS の大きさ（高さ 32px、左右 12px。文字の大きさは同じ label-large） */
     md-text-button.xs { --md-text-button-container-height: 32px; --md-text-button-leading-space: 12px; --md-text-button-trailing-space: 12px; }
-    /* アーティストを移すボタン（運営の指示で M3 の XS より小さくした）：高さ 24px、左右 8px、文字は label-medium（12px）。
+    /* バンドを移すボタン（運営の指示で M3 の XS より小さくした）：高さ 24px、左右 8px、文字は label-medium（12px）。
        押せる範囲は、部品が見た目の外側まで 48px に広げている */
     md-outlined-button.mini { --md-outlined-button-container-height: 24px; --md-outlined-button-leading-space: 8px; --md-outlined-button-trailing-space: 8px; --md-outlined-button-label-text-size: 12px; --md-outlined-button-label-text-line-height: 16px; }
     /* 「興味あり」へは赤、「やりたい」へは緑 */
@@ -142,7 +142,7 @@
     dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
     dd { margin: 0; overflow-wrap: anywhere; }
 
-    /* --- 部員一覧・アーティスト別・1人の詳細（docs/decisions.md ADR-008） --- */
+    /* --- 部員一覧・バンド別・1人の詳細（docs/decisions.md ADR-008） --- */
     /* 上端の行：ボタンだけを置く（サービス名に見える題は出さない。運営の指示） */
     .topbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 640px; margin: 0 auto; padding: 4px 4px 0; }
     .topbar.start { justify-content: flex-start; }
@@ -166,7 +166,7 @@
     .wish.wanted { background: #d0e8d6; color: #374b3e; }
     .wish.acceptable { background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
     .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer; }
-    /* アーティスト別：楽器ごとの組。見出しは primary、組は outlined card の枠 */
+    /* バンド別：楽器ごとの組。見出しは primary、組は outlined card の枠 */
     .subhead { padding: 8px 16px 4px; color: var(--md-sys-color-primary); }
     .grp { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; overflow: hidden; }
     md-list.grp { --md-list-container-color: transparent; padding: 0; }
@@ -185,12 +185,12 @@
 </head>
 <body class="md-typescale-body-large">
 
-<!-- 部員一覧・アーティスト別（ログイン不要）。画面の切り替えは showScreen、履歴は go（docs/decisions.md ADR-008） -->
+<!-- 部員一覧・バンド別（ログイン不要）。画面の切り替えは showScreen、履歴は go（docs/decisions.md ADR-008） -->
 <div id="board-view" hidden>
   <div class="topbar"><md-text-button id="to-profile">プロフィール</md-text-button></div>
   <md-tabs id="board-tabs" aria-label="表示の切り替え">
     <md-primary-tab id="tab-members">部員一覧</md-primary-tab>
-    <md-primary-tab id="tab-artists">アーティスト別</md-primary-tab>
+    <md-primary-tab id="tab-artists">バンド別</md-primary-tab>
   </md-tabs>
   <main>
     <section id="board-load" class="stack" hidden>
@@ -199,7 +199,7 @@
     </section>
 
     <section id="members-pane" class="stack" hidden>
-      <md-outlined-text-field id="member-query" placeholder="ニックネーム・アーティストで検索" aria-label="ニックネーム・アーティストで検索" autocomplete="off">
+      <md-outlined-text-field id="member-query" placeholder="ニックネーム・バンドで検索" aria-label="ニックネーム・バンドで検索" autocomplete="off">
         <md-icon slot="leading-icon">search</md-icon>
       </md-outlined-text-field>
       <div class="row">
@@ -226,10 +226,10 @@
     </section>
 
     <section id="artists-pane" class="stack" hidden>
-      <md-outlined-text-field id="artist-query" placeholder="アーティスト名" aria-label="アーティスト名" autocomplete="off">
+      <md-outlined-text-field id="artist-query" placeholder="バンド名" aria-label="バンド名" autocomplete="off">
         <md-icon slot="leading-icon">search</md-icon>
       </md-outlined-text-field>
-      <md-chip-set id="artist-choices" aria-label="アーティストの候補（押すと選べます）"></md-chip-set>
+      <md-chip-set id="artist-choices" aria-label="バンドの候補（押すと選べます）"></md-chip-set>
       <label class="switch-row">
         <span>「やりたい」のみ</span>
         <md-switch id="artist-wanted-only"></md-switch>
@@ -255,7 +255,7 @@
         <span>「やりたい」のみ</span>
         <md-switch id="filter-wanted-only"></md-switch>
       </label>
-      <p class="md-typescale-body-small muted">アーティスト名で検索したとき、そのアーティストを「やりたい」に入れている人だけを出します。</p>
+      <p class="md-typescale-body-small muted">バンド名で検索したとき、そのバンドを「やりたい」に入れている人だけを出します。</p>
     </form>
     <div slot="actions">
       <md-text-button id="filter-clear">条件を消す</md-text-button>
@@ -330,10 +330,10 @@
 
     <md-divider></md-divider>
     <section class="stack" aria-labelledby="h-artist">
-      <h2 id="h-artist" class="md-typescale-title-large">演奏したいアーティスト</h2>
-      <md-outlined-text-field id="artist-input" autocomplete="off" placeholder="アーティスト名" aria-label="追加するアーティスト名"></md-outlined-text-field>
+      <h2 id="h-artist" class="md-typescale-title-large">演奏したいバンド</h2>
+      <md-outlined-text-field id="artist-input" autocomplete="off" placeholder="バンド名" aria-label="追加するバンド名"></md-outlined-text-field>
       <div id="artist-suggest-wrap" hidden>
-        <md-chip-set id="artist-suggest" aria-label="アーティスト名の候補（押すと入力欄に入ります）"></md-chip-set>
+        <md-chip-set id="artist-suggest" aria-label="バンド名の候補（押すと入力欄に入ります）"></md-chip-set>
       </div>
       <div class="group">
         <div class="actions">
@@ -357,7 +357,7 @@
           <md-switch id="published" slot="end" aria-label="掲示板に公開する"></md-switch>
         </md-list-item>
       </md-list>
-      <p class="md-typescale-body-medium muted">公開すると、ニックネーム・入学年度・楽器・アーティストを、この掲示板の URL を知っている人なら誰でも（ログインしていない人やサークル外の人も）見られます。メールアドレス等は公開されません。</p>
+      <p class="md-typescale-body-medium muted">公開すると、ニックネーム・入学年度・楽器・バンドを、この掲示板の URL を知っている人なら誰でも（ログインしていない人やサークル外の人も）見られます。メールアドレス等は公開されません。</p>
       <h3 id="preview-heading" class="md-typescale-title-medium">掲示板での表示（プレビュー）</h3>
       <div id="preview"></div>
     </section>
@@ -481,7 +481,7 @@ var BB = (function () {
     return { ok: true, name: name };
   }
 
-  /** アーティストがどちらの分類に入っているか（'wanted' / 'acceptable' / null）。 */
+  /** バンドがどちらの分類に入っているか（'wanted' / 'acceptable' / null）。 */
   function findArtist(d, name) {
     var key = textKey(name);
     var same = function (a) { return textKey(a) === key; };
@@ -491,10 +491,10 @@ var BB = (function () {
   }
 
   function addArtist(d, raw, listName) {
-    if (hasForbidden(raw)) return fail('アーティスト名に使えない文字（改行・タブ等）が含まれています。');
+    if (hasForbidden(raw)) return fail('バンド名に使えない文字（改行・タブ等）が含まれています。');
     var name = cleanText(raw);
-    if (name === '') return fail('アーティスト名を入力してください。');
-    if (cpLength(name) > LIMITS.artistName) return fail('アーティスト名は ' + LIMITS.artistName + ' 文字以内にしてください。');
+    if (name === '') return fail('バンド名を入力してください。');
+    if (cpLength(name) > LIMITS.artistName) return fail('バンド名は ' + LIMITS.artistName + ' 文字以内にしてください。');
     var where = findArtist(d, name);
     if (where) return fail('「' + name + '」はすでに' + LIST_LABELS[where] + 'に入っています。');
     if (d[listName].length >= LIMITS.artistsPerList) return fail(LIST_LABELS[listName] + 'は ' + LIMITS.artistsPerList + ' 件までです。');
@@ -512,7 +512,7 @@ var BB = (function () {
 
   function artistKeys(d) { return d.wanted.concat(d.acceptable).map(textKey); }
 
-  /** 掲示板のプロフィールから、アーティスト名の候補の一覧を作る（indexArtistNames 参照）。 */
+  /** 掲示板のプロフィールから、バンド名の候補の一覧を作る（indexArtistNames 参照）。 */
   function buildArtistIndex(profiles) {
     var names = [];
     (profiles || []).forEach(function (p) {
@@ -522,7 +522,7 @@ var BB = (function () {
   }
 
   /**
-   * アーティスト名の並びから、候補の一覧を作る。
+   * バンド名の並びから、候補の一覧を作る。
    * 比較用のキーが同じ名前はまとめ、いちばん多い表記を代表にする。
    * @return {Array<{name:string, key:string, count:number}>}
    */
@@ -560,7 +560,7 @@ var BB = (function () {
     return hits.slice(0, limit || 8).map(function (e) { return e.name; });
   }
 
-  // --- 部員一覧・アーティスト別（要件 4.5・4.6。検索はブラウザ側で行う） ---
+  // --- 部員一覧・バンド別（要件 4.5・4.6。検索はブラウザ側で行う） ---
 
   var OTHER_GROUP = 'その他';
   /** 楽器の分類：主要楽器はその名前、それ以外は「その他」。 */
@@ -592,10 +592,10 @@ var BB = (function () {
 
   /**
    * 部員一覧の絞り込みと並べ替え。条件に合う人の番号（profiles の添字）を返す。
-   * - query：ニックネームかアーティスト名の一部（全角・半角、大文字・小文字の違いは無視）
+   * - query：ニックネームかバンド名の一部（全角・半角、大文字・小文字の違いは無視）
    * - instruments：楽器の分類（主要楽器の名前か「その他」）の配列。空なら絞らない
    * - match：'any' は選んだ分類のどれかの楽器を弾ける人、'all' は全部の分類の楽器を弾ける人（docs/decisions.md ADR-008）
-   * - wantedOnly：アーティスト名で探すとき「やりたい」だけを見る（ニックネームの一致には影響しない）
+   * - wantedOnly：バンド名で探すとき「やりたい」だけを見る（ニックネームの一致には影響しない）
    * - sort：'level' は修練度の高い順（levelFor。楽器を選んでいればその楽器、なければ最も高い楽器）。
    *         'recent' は受け取った順（サーバーが最終確認の新しい順に並べている）
    * 同じ順位の人は、受け取った順のまま。
@@ -626,7 +626,7 @@ var BB = (function () {
   }
 
   /**
-   * アーティスト別：そのアーティストを選んだ人を、楽器の分類ごとにまとめる（要件 4.6）。
+   * バンド別：そのバンドを選んだ人を、楽器の分類ごとにまとめる（要件 4.6）。
    * 同じ人が複数の楽器を弾くなら、それぞれの組に出す。楽器が無い人は group が null の組（最後）に入れる。
    * 組の順は主要楽器の順、次に「その他」。組の中は「やりたい」が先、次に修練度の高い順。
    * @return {{people:number, groups:Array<{group:?string, rows:Array<{index:number, nickname:string, instrument:?string, level:?number, wish:string}>}>}}
@@ -660,7 +660,7 @@ var BB = (function () {
     return { people: people, groups: groups };
   }
 
-  /** そのアーティストを「やりたい」か「興味あり」に入れている人の数（exceptIndex の人を除く）。 */
+  /** そのバンドを「やりたい」か「興味あり」に入れている人の数（exceptIndex の人を除く）。 */
   function countChosen(profiles, artist, exceptIndex) {
     var key = textKey(artist || '');
     return profiles.filter(function (p, i) {
@@ -1405,7 +1405,7 @@ var BB = (function () {
     var errors = BB.validateDraft(ed.draft, maxYear());
     // 追加ボタンを押していない入力が残っていれば、黙って捨てずに知らせる
     if (BB.cleanText($('artist-input').value) !== '') {
-      errors.push('アーティスト名の入力欄に文字が残っています。「やりたい」か「興味あり」に追加するか、消してから保存してください。');
+      errors.push('バンド名の入力欄に文字が残っています。「やりたい」か「興味あり」に追加するか、消してから保存してください。');
     }
     if (BB.cleanText($('other-instrument').value) !== '') {
       errors.push('楽器名の入力欄に文字が残っています。「追加」を押すか、消してから保存してください。');
@@ -1513,7 +1513,7 @@ var BB = (function () {
   });
 
   // --- 画面の切り替えと履歴 ------------------------------------------------
-  // 画面は3つ：board-view（部員一覧・アーティスト別）、detail-view（1人の詳細）、profile-view（登録・編集）。
+  // 画面は3つ：board-view（部員一覧・バンド別）、detail-view（1人の詳細）、profile-view（登録・編集）。
   // 移動を google.script.history に積み、端末の「戻る」で前の画面に戻れるようにする（docs/decisions.md ADR-008）。
   // 状態：{ s: 'board', tab: 'members'|'artists', artist?: 名前 } / { s: 'detail', i: 番号, nick: ニックネーム, gen: 取得の世代 } / { s: 'profile' }
   // 画面内の「戻る」ボタンは、今の履歴の項目を置き換える（google.script.history には履歴を戻す操作が無いため）。
@@ -1574,7 +1574,7 @@ var BB = (function () {
     else showLoginStart();
   }
 
-  // --- 部員一覧・アーティスト別 ---------------------------------------------
+  // --- 部員一覧・バンド別 ---------------------------------------------
 
   // 掲示板のデータ（取得するたびに gen を増やす。詳細の画面は gen が同じときだけ開く）
   var boardData = null;
@@ -1702,7 +1702,7 @@ var BB = (function () {
     empty.textContent = d.profiles.length ? '条件に合う部員はいません。' : 'まだ掲載されている部員はいません。';
   }
 
-  /** 1人1行：ニックネームと入学年度、楽器と修練度、アーティスト（「やりたい」→「興味あり」の順。入りきらなければ省く）。 */
+  /** 1人1行：ニックネームと入学年度、楽器と修練度、バンド（「やりたい」→「興味あり」の順。入りきらなければ省く）。 */
   function memberRow(i) {
     var p = boardData.profiles[i];
     var item = document.createElement('md-list-item');
@@ -1825,7 +1825,7 @@ var BB = (function () {
     if (boardData) renderMembers();
   });
 
-  /** アーティスト別：入力に合うアーティストを候補として出し、1つに決まったら楽器ごとの候補者を出す。 */
+  /** バンド別：入力に合うバンドを候補として出し、1つに決まったら楽器ごとの候補者を出す。 */
   function renderArtistPane() {
     var d = boardData;
     var q = $('artist-query').value;
@@ -1842,8 +1842,8 @@ var BB = (function () {
     box.textContent = '';
     var summary = $('artist-summary');
     if (!exact) {
-      summary.textContent = !d.artistIndex.length ? 'まだアーティストを登録している部員はいません。'
-        : key === '' ? 'アーティストを選ぶと、楽器ごとの候補者が出ます。'
+      summary.textContent = !d.artistIndex.length ? 'まだバンドを登録している部員はいません。'
+        : key === '' ? 'バンドを選ぶと、楽器ごとの候補者が出ます。'
         : choices.length ? '候補から選んでください。'
         : '「' + BB.cleanText(q) + '」を選んでいる部員はいません。';
       return;
@@ -1934,7 +1934,7 @@ var BB = (function () {
         var n = BB.countChosen(boardData.profiles, name, i);
         appendSlot(item, 'supporting-text', n ? 'ほかに ' + n + '人が選んでいます' : 'ほかに選んでいる人はいません');
         item.appendChild(chevron());
-        // 押すと、アーティスト別の画面でこのアーティストを開く
+        // 押すと、バンド別の画面でこのバンドを開く
         item.addEventListener('click', function () { go({ s: 'board', tab: 'artists', artist: name }, 'push'); });
         list.appendChild(item);
       });
@@ -1951,6 +1951,8 @@ var BB = (function () {
     showScreen('profile-view', false);
     handleCallback();
   } else {
+    // doGet が掲示板の内容を入れてあれば、それで描く（無ければ openBoard が api_getBoard で取る）
+    if (BOOT.board) setBoardData(BOOT.board);
     go({ s: 'board', tab: 'members' }, 'replace');
   }
 })();

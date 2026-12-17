@@ -154,8 +154,46 @@ function loadGas(opts = {}) {
   const cache = createCache(clock);
   const spreadsheet = createSpreadsheet();
   const openedIds = [];
+  // Sheets API（拡張サービス）の呼び出しの記録と、失敗させる指定（fail に文言を入れると、その文言で例外にする）
+  const sheetsApi = { calls: [], fail: null };
 
   const sandbox = {
+    /**
+     * Sheets API の values.batchGet の最小限のモック（UNFORMATTED_VALUE と dateTimeRenderOption: FORMATTED_STRING
+     * の組み合わせだけ）。公式リファレンスと本番での観察（2026-12-17）に合わせている。
+     * - 値はそのまま返し、日時だけ表示の文字列にする。末尾の空のセル・空の行は返さない。
+     * - 無いシートが1つでもあると、呼び出し全体が例外になる（本番の文言を真似る）。
+     */
+    Sheets: {
+      Spreadsheets: {
+        Values: {
+          batchGet: (id, o) => {
+            sheetsApi.calls.push({ id, options: JSON.parse(JSON.stringify(o)) });
+            const prefix = '次のエラーが発生し、sheets.spreadsheets.values.batchGet の呼び出しに失敗しました: ';
+            if (sheetsApi.fail) throw new Error(prefix + sheetsApi.fail);
+            if (o.valueRenderOption !== 'UNFORMATTED_VALUE' || o.dateTimeRenderOption !== 'FORMATTED_STRING') {
+              throw new Error('batchGet mock supports only UNFORMATTED_VALUE with FORMATTED_STRING');
+            }
+            return {
+              spreadsheetId: id,
+              valueRanges: o.ranges.map((name) => {
+                const sheet = spreadsheet.getSheetByName(name);
+                if (!sheet) throw new Error(prefix + 'Unable to parse range: ' + name);
+                const range = sheet.getDataRange();
+                const shown = range.getDisplayValues();
+                const values = range.getValues().map((row, r) => {
+                  const out = row.map((v, c) => (v instanceof Date ? shown[r][c] : v));
+                  while (out.length && out[out.length - 1] === '') out.pop();
+                  return out;
+                });
+                while (values.length && values[values.length - 1].length === 0) values.pop();
+                return values.length ? { range: name, majorDimension: 'ROWS', values } : { range: name, majorDimension: 'ROWS' };
+              }),
+            };
+          },
+        },
+      },
+    },
     SpreadsheetApp: {
       openById: (id) => {
         openedIds.push(id);
@@ -251,6 +289,7 @@ function loadGas(opts = {}) {
     fetchCalls,
     spreadsheet,
     openedIds,
+    sheetsApi,
     mockNames: new Set(Object.keys(sandbox)),
   };
 }
