@@ -1,0 +1,16 @@
+{
+  "name": "band-bulletin",
+  "private": true,
+  "description": "バンドサークル部員プロフィール掲示板（Google Apps Script）",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "build:material": "node tools/build-material.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@material/web": "2.5.0",
+    "esbuild": "0.28.2"
+  }
+}

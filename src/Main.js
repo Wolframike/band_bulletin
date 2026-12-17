@@ -1,0 +1,36 @@
+/**
+ * Webアプリの入口。
+ *
+ * doGet は画面（HTML）を返すだけで、データの更新は行わない。
+ * OAuth のリダイレクト（?code=&state=）も同じ URL で受け、値を検証してクライアントに渡す。
+ * コード交換はクライアントが api_completeLogin を呼んだ時点で行う（Auth.js 参照）。
+ */
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  const boot = { view: 'home', callback: null };
+  if (p.code !== undefined || p.state !== undefined || p.error !== undefined) {
+    boot.view = 'callback';
+    boot.callback = sanitizeCallbackParams_(p);
+  }
+  return renderApp_(boot);
+}
+
+function renderApp_(boot) {
+  const t = HtmlService.createTemplateFromFile('Index');
+  t.bootJson = jsonForScript_(boot);
+  // 画面の部品（Material Web）。tools/build-material.mjs が作るファイルを、テンプレートとして評価せずそのまま入れる
+  t.materialWeb = HtmlService.createHtmlOutputFromFile('MaterialWeb').getContent();
+  return t
+    .evaluate()
+    .setTitle(APP_TITLE_)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** URLから来た値は形式を満たすものだけ通す（埋め込み時は jsonForScript_ でもエスケープする）。 */
+function sanitizeCallbackParams_(p) {
+  return {
+    code: isValidAuthCode_(p.code) ? p.code : null,
+    state: isHex64_(p.state) ? p.state : null,
+    error: typeof p.error === 'string' ? (/^[a-z_]{1,64}$/.test(p.error) ? p.error : 'invalid_error') : null,
+  };
+}

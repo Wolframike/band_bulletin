@@ -1,0 +1,1821 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+  <!-- アイコン（Material Symbols）。使う分だけを読み込む（icon_names はアルファベット順。docs/decisions.md ADR-008） -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_back,chevron_right,search,tune,view_agenda,view_list&display=block">
+  <!-- 画面の部品（Material Web）。本文の要素より先に定義する -->
+  <?!= materialWeb ?>
+  <style>
+    /*
+     * デザインは Material Design 3（Material Web の部品）に従う（docs/decisions.md ADR-007）。
+     * 色・大きさ・余白は M3 の値だけを使う。部品が無い所は、M3 の部品の値（リスト・チップ・カード）で組んでいる。
+     */
+    :root {
+      /* 配色：元の色 #3f51b5（Material の Indigo 500）、型 Fidelity、ライト、コントラスト標準。
+         @material/material-color-utilities 0.4.0 の SchemeFidelity で生成した値 */
+      --md-sys-color-primary: #24389c;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #3f51b5;
+      --md-sys-color-on-primary-container: #cacfff;
+      --md-sys-color-inverse-primary: #bac3ff;
+      --md-sys-color-secondary: #565c84;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #c9cffd;
+      --md-sys-color-on-secondary-container: #51577f;
+      --md-sys-color-tertiary: #6c3400;
+      --md-sys-color-on-tertiary: #ffffff;
+      --md-sys-color-tertiary-container: #8f4700;
+      --md-sys-color-on-tertiary-container: #ffc7a2;
+      --md-sys-color-error: #ba1a1a;
+      --md-sys-color-on-error: #ffffff;
+      --md-sys-color-error-container: #ffdad6;
+      --md-sys-color-on-error-container: #93000a;
+      --md-sys-color-background: #fbf8ff;
+      --md-sys-color-on-background: #1a1b22;
+      --md-sys-color-surface: #fbf8ff;
+      --md-sys-color-on-surface: #1a1b22;
+      --md-sys-color-surface-variant: #e2e1f1;
+      --md-sys-color-on-surface-variant: #454652;
+      --md-sys-color-surface-dim: #dbd9e2;
+      --md-sys-color-surface-bright: #fbf8ff;
+      --md-sys-color-surface-container-lowest: #ffffff;
+      --md-sys-color-surface-container-low: #f4f2fc;
+      --md-sys-color-surface-container: #efedf6;
+      --md-sys-color-surface-container-high: #e9e7f0;
+      --md-sys-color-surface-container-highest: #e3e1ea;
+      --md-sys-color-inverse-surface: #2f3037;
+      --md-sys-color-inverse-on-surface: #f2eff9;
+      --md-sys-color-outline: #757684;
+      --md-sys-color-outline-variant: #c5c5d4;
+      --md-sys-color-shadow: #000000;
+      --md-sys-color-scrim: #000000;
+      --md-sys-color-surface-tint: #4355b9;
+      /* 追加の色（M3 の custom color）：Material の Green 500（#4caf50）と Red 500（#f44336）を、元の色 #3f51b5 に寄せた（harmonize）もの。
+         @material/material-color-utilities 0.4.0 の customColor で生成した、ライトの color（トーン 40） */
+      --bb-green: #006d43;
+      --bb-red: #bd0044;
+      /* 欧文は M3 の既定の Roboto。日本語は Roboto に無いので、端末のゴシック体で表示する */
+      --md-ref-typeface-brand: Roboto, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      --md-ref-typeface-plain: Roboto, system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    /* 部品の display 指定が hidden 属性に勝たないようにする */
+    [hidden] { display: none !important; }
+    /* 下端に固定した保存の帯の分だけ空ける */
+    body { margin: 0; padding-bottom: 96px; background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); }
+    h1, h2, h3, p { margin: 0; }
+    main { max-width: 640px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .muted { color: var(--md-sys-color-on-surface-variant); }
+    .ng { color: var(--md-sys-color-error); }
+    md-outlined-text-field, md-outlined-select { width: 100%; }
+    .add-row { display: flex; gap: 8px; align-items: center; }
+    .add-row md-outlined-text-field { flex: 1; min-width: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    /* 操作とその結果の文（空のときは場所を取らない。読み上げのため要素は残す） */
+    .group { display: flex; flex-direction: column; }
+    .group > .msg:not(:empty):first-child { margin-bottom: 8px; }
+    .group > .msg:not(:empty):not(:first-child) { margin-top: 8px; }
+    .msg { overflow-wrap: anywhere; }
+    /* お知らせ：通常は secondary-container、注意は tertiary-container、問題は error-container */
+    .banner { padding: 16px; border-radius: 12px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+    .banner.warn { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+    .banner.ng { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+    /* 楽器・アーティストの一覧：M3 のリスト項目の値（高さ 56px、上下 12px、左右 16px、区切り線 outline-variant） */
+    .entries { list-style: none; margin: 0; padding: 0; }
+    .entry + .entry { border-top: 1px solid var(--md-sys-color-outline-variant); }
+    .entry-head { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 12px 16px; }
+    .entry-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .entry-field { padding: 0 16px 8px; }
+    .entry.empty { padding: 12px 16px; }
+    /* 楽器は1件ずつ枠で囲む：M3 の outlined card の値（角 12px、outline-variant）。枠どうしの間は 8px */
+    .entries.framed { display: flex; flex-direction: column; gap: 8px; }
+    .entries.framed .entry { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; }
+    .entries.framed .entry-head { min-height: 40px; padding: 4px 4px 0 16px; }
+    .entries.framed .entry-field { padding: 4px 16px 12px; }
+    /* アーティストの一覧は、Material の密度 -4（1段階 4px。行の高さ 56px → 40px） */
+    .entries.compact .entry-head { min-height: 40px; padding: 4px 4px 4px 16px; }
+    .entries.compact .entry.empty { padding: 8px 16px; }
+    /* 名前の右に並べるボタン（移す・削除） */
+    .entry-end { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    /* 一覧のボタンは M3 のボタンの XS の大きさ（高さ 32px、左右 12px。文字の大きさは同じ label-large） */
+    md-text-button.xs { --md-text-button-container-height: 32px; --md-text-button-leading-space: 12px; --md-text-button-trailing-space: 12px; }
+    /* アーティストを移すボタン（運営の指示で M3 の XS より小さくした）：高さ 24px、左右 8px、文字は label-medium（12px）。
+       押せる範囲は、部品が見た目の外側まで 48px に広げている */
+    md-outlined-button.mini { --md-outlined-button-container-height: 24px; --md-outlined-button-leading-space: 8px; --md-outlined-button-trailing-space: 8px; --md-outlined-button-label-text-size: 12px; --md-outlined-button-label-text-line-height: 16px; }
+    /* 「興味あり」へは赤、「やりたい」へは緑 */
+    md-outlined-button.to-acceptable { --bb-move-color: var(--bb-red); }
+    md-outlined-button.to-wanted { --bb-move-color: var(--bb-green); }
+    md-outlined-button.to-acceptable, md-outlined-button.to-wanted {
+      --md-outlined-button-label-text-color: var(--bb-move-color);
+      --md-outlined-button-outline-color: var(--bb-move-color);
+      --md-outlined-button-hover-label-text-color: var(--bb-move-color);
+      --md-outlined-button-focus-label-text-color: var(--bb-move-color);
+      --md-outlined-button-pressed-label-text-color: var(--bb-move-color);
+      --md-outlined-button-hover-state-layer-color: var(--bb-move-color);
+      --md-outlined-button-pressed-state-layer-color: var(--bb-move-color);
+    }
+    /* 楽器の欄の入力欄・選択欄は、Material の密度 -4（1段階 4px。高さ 56px → 40px） */
+    md-outlined-text-field.dense { --md-outlined-text-field-top-space: 8px; --md-outlined-text-field-bottom-space: 8px; }
+    md-outlined-select.dense { --md-outlined-field-top-space: 8px; --md-outlined-field-bottom-space: 8px; }
+    /* 修練度の目安：小さい文字の一覧 */
+    details.legend-box summary { padding: 4px 0; }
+    .legend { list-style: none; margin: 4px 0 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 4px; }
+    details summary { cursor: pointer; padding: 8px 0; }
+    /* 掲示板のカード：M3 の outlined card（角 12px、outline-variant） */
+    .card { padding: 16px; border-radius: 12px; border: 1px solid var(--md-sys-color-outline-variant); background: var(--md-sys-color-surface); display: flex; flex-direction: column; gap: 8px; }
+    .card .nick { overflow-wrap: anywhere; }
+    .card .split { display: flex; justify-content: space-between; gap: 8px; }
+    .card .split span:first-child { min-width: 0; overflow-wrap: anywhere; }
+    /* 押せない札：M3 の suggestion chip の値（高さ 32px、角 8px、枠 outline、左右 16px） */
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tag { display: inline-flex; align-items: center; min-height: 32px; padding: 5px 15px; border: 1px solid var(--md-sys-color-outline); border-radius: 8px; color: var(--md-sys-color-on-surface-variant); overflow-wrap: anywhere; }
+    /* 保存の帯：surface-container、影の段階 2 */
+    .savebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--md-sys-color-surface-container); --md-elevation-level: 2; }
+    .savebar-inner { max-width: 608px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .savebar .status { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+    .account-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .account-row .email { min-width: 0; overflow-wrap: anywhere; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+
+    /* --- 部員一覧・アーティスト別・1人の詳細（docs/decisions.md ADR-008） --- */
+    /* 上端の行：ボタンだけを置く（サービス名に見える題は出さない。運営の指示） */
+    .topbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 640px; margin: 0 auto; padding: 4px 4px 0; }
+    .topbar.start { justify-content: flex-start; }
+    md-tabs { max-width: 640px; margin: 0 auto; }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .count-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .count-row > span { white-space: nowrap; flex-shrink: 0; }
+    .count-row .end { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .count-row md-outlined-select { min-width: 0; width: 148px; }
+    md-outlined-segmented-button-set { --md-outlined-segmented-button-container-height: 40px; }
+    /* 1人1行の一覧：M3 のリスト項目。区切り線は左右 16px 内側 */
+    md-list.rows, md-list.dlist { --md-list-container-color: transparent; padding: 0; }
+    .li-divider { margin: 0 16px; }
+    .li-one { display: flex; }
+    .li-one span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cards { display: flex; flex-direction: column; gap: 8px; }
+    .card .hit { color: var(--md-sys-color-primary); font-weight: 500; }
+    /* 希望度の札（押せない）：「やりたい」は淡い緑（運営の指示で彩度を下げた）、「興味あり」は淡いグレー。
+       大きさは私が決めた値（高さ 24px、角 8px、左右 8px。文字は label-medium） */
+    .wish { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 8px; white-space: nowrap; }
+    .wish.wanted { background: #d0e8d6; color: #374b3e; }
+    .wish.acceptable { background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); }
+    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; cursor: pointer; }
+    /* アーティスト別：楽器ごとの組。見出しは primary、組は outlined card の枠 */
+    .subhead { padding: 8px 16px 4px; color: var(--md-sys-color-primary); }
+    .grp { border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; overflow: hidden; }
+    md-list.grp { --md-list-container-color: transparent; padding: 0; }
+    .cand-end { display: flex; align-items: center; gap: 16px; color: var(--md-sys-color-on-surface); }
+    /* 1人の詳細：幅いっぱいに、見出しとリストで並べる（カードにしない。運営の指示） */
+    main.detail { padding: 0 0 24px; gap: 0; }
+    .dhead { display: flex; flex-direction: column; gap: 4px; padding: 0 16px 8px; overflow-wrap: anywhere; }
+    .dsec { display: flex; align-items: center; gap: 8px; padding: 16px 16px 4px; }
+    .dsec.text { display: block; padding: 4px 16px 8px; }
+    md-list.dlist md-list-item { --md-list-item-trailing-supporting-text-size: 16px; --md-list-item-trailing-supporting-text-color: var(--md-sys-color-on-surface); }
+    md-dialog { max-width: 400px; }
+    .dlg-sec { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  </style>
+</head>
+<body class="md-typescale-body-large">
+
+<!-- 部員一覧・アーティスト別（ログイン不要）。画面の切り替えは showScreen、履歴は go（docs/decisions.md ADR-008） -->
+<div id="board-view" hidden>
+  <div class="topbar"><md-text-button id="to-profile">プロフィール</md-text-button></div>
+  <md-tabs id="board-tabs" aria-label="表示の切り替え">
+    <md-primary-tab id="tab-members">部員一覧</md-primary-tab>
+    <md-primary-tab id="tab-artists">アーティスト別</md-primary-tab>
+  </md-tabs>
+  <main>
+    <section id="board-load" class="stack" hidden>
+      <p id="board-status" class="msg md-typescale-body-medium" role="status"></p>
+      <div class="actions"><md-outlined-button id="board-retry" hidden>再読み込み</md-outlined-button></div>
+    </section>
+
+    <section id="members-pane" class="stack" hidden>
+      <md-outlined-text-field id="member-query" placeholder="ニックネーム・アーティストで検索" aria-label="ニックネーム・アーティストで検索" autocomplete="off">
+        <md-icon slot="leading-icon">search</md-icon>
+      </md-outlined-text-field>
+      <div class="row">
+        <md-outlined-button id="open-filter"><md-icon slot="icon">tune</md-icon>絞り込み</md-outlined-button>
+        <md-chip-set id="active-filters" aria-label="使っている条件" hidden></md-chip-set>
+      </div>
+      <div class="count-row">
+        <span id="member-count" class="md-typescale-title-small" role="status"></span>
+        <div class="end">
+          <md-outlined-segmented-button-set id="layout" aria-label="表示の形">
+            <md-outlined-segmented-button id="layout-rows" aria-label="1人1行で表示" no-checkmark selected><md-icon slot="icon">view_list</md-icon></md-outlined-segmented-button>
+            <md-outlined-segmented-button id="layout-cards" aria-label="カードで表示" no-checkmark><md-icon slot="icon">view_agenda</md-icon></md-outlined-segmented-button>
+          </md-outlined-segmented-button-set>
+          <md-outlined-select id="sort" class="dense" label="並び順">
+            <!-- 欄には短い表記（display-text）を出す。幅 360px の端末でも1行に収めるため -->
+            <md-select-option value="level" display-text="修練度順" selected><div slot="headline">修練度の高い順</div></md-select-option>
+            <md-select-option value="recent" display-text="更新順"><div slot="headline">更新の新しい順</div></md-select-option>
+          </md-outlined-select>
+        </div>
+      </div>
+      <md-list id="member-rows" class="rows" aria-label="部員の一覧"></md-list>
+      <div id="member-cards" class="cards" hidden></div>
+      <p id="member-empty" class="md-typescale-body-medium muted" hidden></p>
+    </section>
+
+    <section id="artists-pane" class="stack" hidden>
+      <md-outlined-text-field id="artist-query" placeholder="アーティスト名" aria-label="アーティスト名" autocomplete="off">
+        <md-icon slot="leading-icon">search</md-icon>
+      </md-outlined-text-field>
+      <md-chip-set id="artist-choices" aria-label="アーティストの候補（押すと選べます）"></md-chip-set>
+      <label class="switch-row">
+        <span>「やりたい」のみ</span>
+        <md-switch id="artist-wanted-only"></md-switch>
+      </label>
+      <p id="artist-summary" class="md-typescale-title-small"></p>
+      <div id="artist-groups" class="stack"></div>
+    </section>
+  </main>
+
+  <md-dialog id="filter-dialog">
+    <div slot="headline">絞り込み</div>
+    <form slot="content" id="filter-form" method="dialog">
+      <div class="dlg-sec">
+        <div class="md-typescale-title-small">楽器</div>
+        <md-chip-set id="filter-instruments" aria-label="楽器"></md-chip-set>
+      </div>
+      <label class="switch-row">
+        <span>「やりたい」のみ</span>
+        <md-switch id="filter-wanted-only"></md-switch>
+      </label>
+      <p class="md-typescale-body-small muted">アーティスト名で検索したとき、そのアーティストを「やりたい」に入れている人だけを出します。</p>
+    </form>
+    <div slot="actions">
+      <md-text-button id="filter-clear">条件を消す</md-text-button>
+      <md-filled-button id="filter-apply">適用</md-filled-button>
+    </div>
+  </md-dialog>
+</div>
+
+<!-- 1人の詳しい情報（カードにせず、幅いっぱいに並べる） -->
+<div id="detail-view" hidden>
+  <div class="topbar start"><md-icon-button id="detail-back" aria-label="一覧へ戻る"><md-icon>arrow_back</md-icon></md-icon-button></div>
+  <main id="detail-content" class="detail"></main>
+</div>
+
+<!-- プロフィールの登録・編集（ログインが必要） -->
+<div id="profile-view" hidden>
+<div class="topbar start"><md-text-button id="to-board"><md-icon slot="icon">arrow_back</md-icon>部員一覧</md-text-button></div>
+<main>
+  <h1 class="md-typescale-headline-medium">プロフィール</h1>
+
+  <!-- ログイン前 -->
+  <section id="login-view" class="stack" hidden>
+    <p>プロフィールの登録・編集には、慶應の Google アカウントでのログインが必要です。2回目以降は、登録済みの内容が入力された状態で開きます。</p>
+    <div class="group">
+      <p id="login-status" class="msg md-typescale-body-medium" role="status" aria-live="polite"></p>
+      <div class="actions">
+        <md-filled-button id="login-start" hidden>Googleでログイン（慶應アカウント）</md-filled-button>
+        <!-- 自動で移動できなかったときだけ表示する。href は api_beginLogin の応答で設定する -->
+        <md-filled-button id="login-link" target="_top" hidden>Googleのログイン画面へ進む</md-filled-button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 読み込み中・読み込み失敗 -->
+  <p id="loading-view" class="md-typescale-body-medium muted" role="status" hidden>読み込んでいます…</p>
+  <section id="load-error-view" class="stack" hidden>
+    <p id="load-error" class="msg ng md-typescale-body-medium" role="alert"></p>
+    <div class="actions"><md-outlined-button id="load-retry">再読み込み</md-outlined-button></div>
+  </section>
+
+  <!-- 編集 -->
+  <div id="edit-view" class="stack" hidden>
+    <p id="publish-state" class="banner md-typescale-body-medium" role="status"></p>
+    <p id="restored-note" class="banner warn md-typescale-body-medium" hidden></p>
+
+    <md-divider></md-divider>
+    <section class="stack" aria-labelledby="h-basic">
+      <h2 id="h-basic" class="md-typescale-title-large">基本情報</h2>
+      <!-- required：部品がラベルに * を付ける。空欄の警告は renderNicknameCount が出す -->
+      <md-outlined-text-field id="nickname" label="ニックネーム" required autocomplete="off"></md-outlined-text-field>
+      <md-outlined-select id="enrollment-year" label="入学年度（任意）"></md-outlined-select>
+    </section>
+
+    <md-divider></md-divider>
+    <section class="stack" aria-labelledby="h-inst">
+      <h2 id="h-inst" class="md-typescale-title-large">楽器と修練度</h2>
+      <ul id="instrument-list" class="entries framed"></ul>
+      <p id="instrument-empty" class="md-typescale-body-medium muted">まだ楽器がありません。下のボタンから追加してください。</p>
+      <md-chip-set id="main-instrument-buttons" aria-label="主要楽器を追加"></md-chip-set>
+      <div class="group">
+        <div class="add-row">
+          <md-outlined-text-field id="other-instrument" class="dense" autocomplete="off" placeholder="その他の楽器（例：サックス）" aria-label="その他の楽器名"></md-outlined-text-field>
+          <md-outlined-button id="add-other-instrument">追加</md-outlined-button>
+        </div>
+        <p id="instrument-msg" class="msg ng md-typescale-body-medium" role="alert"></p>
+      </div>
+      <details class="legend-box">
+        <summary class="md-typescale-label-large">修練度の目安</summary>
+        <ul id="level-legend" class="legend md-typescale-body-medium muted"></ul>
+      </details>
+    </section>
+
+    <md-divider></md-divider>
+    <section class="stack" aria-labelledby="h-artist">
+      <h2 id="h-artist" class="md-typescale-title-large">演奏したいアーティスト</h2>
+      <md-outlined-text-field id="artist-input" autocomplete="off" placeholder="アーティスト名" aria-label="追加するアーティスト名"></md-outlined-text-field>
+      <div id="artist-suggest-wrap" hidden>
+        <md-chip-set id="artist-suggest" aria-label="アーティスト名の候補（押すと入力欄に入ります）"></md-chip-set>
+      </div>
+      <div class="group">
+        <div class="actions">
+          <md-filled-button id="add-wanted">「やりたい」に追加</md-filled-button>
+          <md-outlined-button id="add-acceptable">「興味あり」に追加</md-outlined-button>
+        </div>
+        <p id="artist-msg" class="msg ng md-typescale-body-medium" role="alert"></p>
+      </div>
+      <h3 class="md-typescale-title-medium">やりたい<span id="wanted-count"></span></h3>
+      <ul id="wanted-list" class="entries compact"></ul>
+      <h3 class="md-typescale-title-medium">興味あり<span id="acceptable-count"></span></h3>
+      <ul id="acceptable-list" class="entries compact"></ul>
+    </section>
+
+    <md-divider></md-divider>
+    <section class="stack" aria-labelledby="h-publish">
+      <h2 id="h-publish" class="md-typescale-title-large">公開設定</h2>
+      <md-list>
+        <md-list-item>
+          <div slot="headline">掲示板に公開する</div>
+          <md-switch id="published" slot="end" aria-label="掲示板に公開する"></md-switch>
+        </md-list-item>
+      </md-list>
+      <p class="md-typescale-body-medium muted">公開すると、ニックネーム・入学年度・楽器・アーティストを、この掲示板の URL を知っている人なら誰でも（ログインしていない人やサークル外の人も）見られます。メールアドレス等は公開されません。</p>
+      <h3 id="preview-heading" class="md-typescale-title-medium">掲示板での表示（プレビュー）</h3>
+      <div id="preview"></div>
+    </section>
+
+    <div class="savebar">
+      <md-elevation></md-elevation>
+      <div class="savebar-inner">
+        <div class="status">
+          <p id="save-status" class="msg md-typescale-body-medium" role="status" aria-live="polite"></p>
+          <md-text-button id="reload-latest" hidden>最新の内容を読み込む（編集中の内容は破棄）</md-text-button>
+          <!-- 保存して掲示板に載ったとき、反映を確かめる導線（要件 12.2） -->
+          <md-text-button id="view-on-board" hidden>部員一覧で見る</md-text-button>
+        </div>
+        <md-filled-button id="save">保存する</md-filled-button>
+      </div>
+    </div>
+  </div>
+
+  <div id="account" class="stack" hidden>
+    <md-divider></md-divider>
+    <div class="group">
+      <div class="account-row">
+        <span class="email md-typescale-body-medium muted">ログイン中：<span id="account-email"></span></span>
+        <md-text-button id="logout">ログアウト</md-text-button>
+      </div>
+      <p id="account-msg" class="msg md-typescale-body-medium" role="status"></p>
+    </div>
+  </div>
+
+  <details class="env md-typescale-body-small muted">
+    <summary>環境情報（不具合を報告するとき用）</summary>
+    <dl id="env"></dl>
+  </details>
+</main>
+</div>
+
+<script>
+  const BOOT = <?!= bootJson ?>;
+</script>
+
+<!--
+  画面に依存しない処理（入力の整え方・重複の判定・候補の検索など）。
+  test/client.test.js がこの script 要素だけを取り出してテストする。サーバーと同じ規則であることもそこで確かめる。
+-->
+<script id="bb-core">
+var BB = (function () {
+  'use strict';
+
+  // サーバー（Config.js・Profile.js）と同じ上限と文字の扱い
+  var LIMITS = {
+    nickname: 20, instrumentName: 20, instruments: 10, artistName: 50, artistsPerList: 30,
+    levelMin: 1, levelMax: 5, yearMin: 2000
+  };
+  // 制御文字（Cc）と双方向テキストの制御文字（Bidi_Control）。Profile.js の FORBIDDEN_CHARS_ と同じ
+  var FORBIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+  var LIST_LABELS = { wanted: '「やりたい」', acceptable: '「興味あり」' };
+
+  function cpLength(s) { return Array.from(s).length; }
+  /** 表示用に整える（Profile.js の cleanText_ と同じ）：NFC、前後の空白を除去、空白の連続を1つに。 */
+  function cleanText(v) { return String(v).normalize('NFC').trim().replace(/\s+/g, ' '); }
+  function hasForbidden(v) { return FORBIDDEN_CHARS.test(String(v).normalize('NFC').trim()); }
+  /** 比較用のキー（Profile.js の textKey_ と同じ）：NFKC と英字の小文字化。表示には使わない。 */
+  function textKey(v) { return String(v).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  function fail(message) { return { ok: false, message: message }; }
+  function strings(a) { return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : []; }
+
+  function emptyDraft() {
+    return { nickname: '', enrollmentYear: null, instruments: [], wanted: [], acceptable: [], published: true };
+  }
+
+  /** サーバーの応答や一時保存した値から下書きを作る。形の合わない値は捨てる。 */
+  function coerceDraft(p) {
+    if (!p || typeof p !== 'object') return emptyDraft();
+    return {
+      nickname: typeof p.nickname === 'string' ? p.nickname : '',
+      enrollmentYear: Number.isInteger(p.enrollmentYear) ? p.enrollmentYear : null,
+      instruments: (Array.isArray(p.instruments) ? p.instruments : [])
+        .filter(function (i) { return i && typeof i.name === 'string'; })
+        .map(function (i) { return { name: i.name, level: Number.isInteger(i.level) ? i.level : null }; }),
+      wanted: strings(p.wanted),
+      acceptable: strings(p.acceptable),
+      published: p.published === true
+    };
+  }
+
+  /** 登録済みのプロフィールから下書きを作る。未登録なら空（公開に印を付けた状態）。 */
+  function draftFromProfile(p) { return p ? coerceDraft(p) : emptyDraft(); }
+
+  /** api_saveMyProfile に送る形。決まった項目だけを送る。 */
+  function toSaveInput(d) {
+    return {
+      nickname: d.nickname,
+      enrollmentYear: d.enrollmentYear,
+      instruments: d.instruments.map(function (i) { return { name: i.name, level: i.level }; }),
+      wanted: d.wanted.slice(),
+      acceptable: d.acceptable.slice(),
+      published: d.published
+    };
+  }
+
+  /** 未保存の変更があるかを比べるための値。 */
+  function draftKey(d) { return JSON.stringify(toSaveInput(d)); }
+
+  function hasInstrument(d, name) {
+    var key = textKey(name);
+    return d.instruments.some(function (i) { return textKey(i.name) === key; });
+  }
+
+  /** 楽器を足す。主要楽器と同じ名前（半角カナ・大文字小文字の違いを含む）は主要楽器の表記にそろえる。 */
+  function addInstrument(d, raw, mainInstruments) {
+    if (hasForbidden(raw)) return fail('楽器名に使えない文字（改行・タブ等）が含まれています。');
+    var name = cleanText(raw);
+    if (name === '') return fail('楽器名を入力してください。');
+    if (cpLength(name) > LIMITS.instrumentName) return fail('楽器名は ' + LIMITS.instrumentName + ' 文字以内にしてください。');
+    var key = textKey(name);
+    (mainInstruments || []).forEach(function (m) { if (textKey(m) === key) name = m; });
+    if (hasInstrument(d, name)) return fail('「' + name + '」はすでに追加されています。');
+    if (d.instruments.length >= LIMITS.instruments) return fail('楽器は ' + LIMITS.instruments + ' 件までです。');
+    d.instruments.push({ name: name, level: null });
+    return { ok: true, name: name };
+  }
+
+  /** アーティストがどちらの分類に入っているか（'wanted' / 'acceptable' / null）。 */
+  function findArtist(d, name) {
+    var key = textKey(name);
+    var same = function (a) { return textKey(a) === key; };
+    if (d.wanted.some(same)) return 'wanted';
+    if (d.acceptable.some(same)) return 'acceptable';
+    return null;
+  }
+
+  function addArtist(d, raw, listName) {
+    if (hasForbidden(raw)) return fail('アーティスト名に使えない文字（改行・タブ等）が含まれています。');
+    var name = cleanText(raw);
+    if (name === '') return fail('アーティスト名を入力してください。');
+    if (cpLength(name) > LIMITS.artistName) return fail('アーティスト名は ' + LIMITS.artistName + ' 文字以内にしてください。');
+    var where = findArtist(d, name);
+    if (where) return fail('「' + name + '」はすでに' + LIST_LABELS[where] + 'に入っています。');
+    if (d[listName].length >= LIMITS.artistsPerList) return fail(LIST_LABELS[listName] + 'は ' + LIMITS.artistsPerList + ' 件までです。');
+    d[listName].push(name);
+    return { ok: true, name: name };
+  }
+
+  /** 「やりたい」と「興味あり」の間で移す。 */
+  function moveArtist(d, from, index) {
+    var to = from === 'wanted' ? 'acceptable' : 'wanted';
+    if (d[to].length >= LIMITS.artistsPerList) return fail(LIST_LABELS[to] + 'は ' + LIMITS.artistsPerList + ' 件までです。');
+    d[to].push(d[from].splice(index, 1)[0]);
+    return { ok: true };
+  }
+
+  function artistKeys(d) { return d.wanted.concat(d.acceptable).map(textKey); }
+
+  /** 掲示板のプロフィールから、アーティスト名の候補の一覧を作る（indexArtistNames 参照）。 */
+  function buildArtistIndex(profiles) {
+    var names = [];
+    (profiles || []).forEach(function (p) {
+      names = names.concat(strings(p && p.wanted), strings(p && p.acceptable));
+    });
+    return indexArtistNames(names);
+  }
+
+  /**
+   * アーティスト名の並びから、候補の一覧を作る。
+   * 比較用のキーが同じ名前はまとめ、いちばん多い表記を代表にする。
+   * @return {Array<{name:string, key:string, count:number}>}
+   */
+  function indexArtistNames(names) {
+    var byKey = new Map();
+    strings(names).forEach(function (name) {
+      var key = textKey(name);
+      if (!key) return;
+      var e = byKey.get(key);
+      if (!e) { e = { key: key, count: 0, spellings: new Map() }; byKey.set(key, e); }
+      e.count++;
+      e.spellings.set(name, (e.spellings.get(name) || 0) + 1);
+    });
+    return Array.from(byKey.values()).map(function (e) {
+      var best = null;
+      var bestCount = 0;
+      e.spellings.forEach(function (n, s) { if (n > bestCount) { best = s; bestCount = n; } });
+      return { name: best, key: e.key, count: e.count };
+    });
+  }
+
+  /**
+   * 入力中の文字を含む候補を返す（全角・半角、大文字・小文字の違いは無視）。
+   * 先頭が一致するもの、登録の多いものの順。すでに追加した名前は出さない。入力が空なら登録の多い順。
+   */
+  function suggest(index, query, excludeKeys, limit) {
+    var q = textKey(query || '');
+    var exclude = new Set(excludeKeys || []);
+    var hits = index.filter(function (e) { return !exclude.has(e.key) && e.key.indexOf(q) >= 0; });
+    hits.sort(function (a, b) {
+      var ap = a.key.indexOf(q) === 0 ? 0 : 1;
+      var bp = b.key.indexOf(q) === 0 ? 0 : 1;
+      return ap - bp || b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    });
+    return hits.slice(0, limit || 8).map(function (e) { return e.name; });
+  }
+
+  // --- 部員一覧・アーティスト別（要件 4.5・4.6。検索はブラウザ側で行う） ---
+
+  var OTHER_GROUP = 'その他';
+  /** 楽器の分類：主要楽器はその名前、それ以外は「その他」。 */
+  function instrumentGroup(name, mainInstruments) {
+    return (mainInstruments || []).indexOf(name) >= 0 ? name : OTHER_GROUP;
+  }
+  /** 修練度の表記（「3 / 5」）。 */
+  function levelText(level) { return (Number.isInteger(level) ? level : '–') + ' / ' + LIMITS.levelMax; }
+  /** その分類の楽器の修練度のうち最も高いもの。分類が null なら全楽器のうち最も高いもの。無ければ 0。 */
+  function levelFor(p, group, mainInstruments) {
+    var best = 0;
+    p.instruments.forEach(function (i) {
+      if (group && instrumentGroup(i.name, mainInstruments) !== group) return;
+      if (Number.isInteger(i.level) && i.level > best) best = i.level;
+    });
+    return best;
+  }
+  function hasArtistKey(list, key) { return list.some(function (a) { return textKey(a) === key; }); }
+
+  /**
+   * 部員一覧の絞り込みと並べ替え。条件に合う人の番号（profiles の添字）を返す。
+   * - query：ニックネームかアーティスト名の一部（全角・半角、大文字・小文字の違いは無視）
+   * - instrument：楽器の分類（主要楽器の名前か「その他」）。null なら絞らない
+   * - wantedOnly：アーティスト名で探すとき「やりたい」だけを見る（ニックネームの一致には影響しない）
+   * - sort：'level' は修練度の高い順（楽器を選んでいればその楽器、なければ最も高い楽器）。
+   *         'recent' は受け取った順（サーバーが最終確認の新しい順に並べている）
+   * 同じ順位の人は、受け取った順のまま。
+   */
+  function filterBoard(profiles, cond, mainInstruments) {
+    var q = textKey(cond.query || '');
+    var hits = [];
+    profiles.forEach(function (p, i) {
+      if (cond.instrument && !p.instruments.some(function (x) { return instrumentGroup(x.name, mainInstruments) === cond.instrument; })) return;
+      if (q !== '') {
+        var names = cond.wantedOnly ? p.wanted : p.wanted.concat(p.acceptable);
+        var match = textKey(p.nickname).indexOf(q) >= 0 || names.some(function (a) { return textKey(a).indexOf(q) >= 0; });
+        if (!match) return;
+      }
+      hits.push(i);
+    });
+    if (cond.sort === 'level') {
+      var lv = {};
+      hits.forEach(function (i) { lv[i] = levelFor(profiles[i], cond.instrument, mainInstruments); });
+      hits.sort(function (a, b) { return lv[b] - lv[a] || a - b; });
+    }
+    return hits;
+  }
+
+  /**
+   * アーティスト別：そのアーティストを選んだ人を、楽器の分類ごとにまとめる（要件 4.6）。
+   * 同じ人が複数の楽器を弾くなら、それぞれの組に出す。楽器が無い人は group が null の組（最後）に入れる。
+   * 組の順は主要楽器の順、次に「その他」。組の中は「やりたい」が先、次に修練度の高い順。
+   * @return {{people:number, groups:Array<{group:?string, rows:Array<{index:number, nickname:string, instrument:?string, level:?number, wish:string}>}>}}
+   */
+  function candidatesByInstrument(profiles, artist, wantedOnly, mainInstruments) {
+    var key = textKey(artist || '');
+    if (!key) return { people: 0, groups: [] };
+    var byGroup = new Map();
+    var none = [];
+    var people = 0;
+    profiles.forEach(function (p, i) {
+      var wish = hasArtistKey(p.wanted, key) ? 'wanted' : (!wantedOnly && hasArtistKey(p.acceptable, key)) ? 'acceptable' : null;
+      if (!wish) return;
+      people++;
+      if (!p.instruments.length) {
+        none.push({ index: i, nickname: p.nickname, instrument: null, level: null, wish: wish });
+        return;
+      }
+      p.instruments.forEach(function (x) {
+        var g = instrumentGroup(x.name, mainInstruments);
+        if (!byGroup.has(g)) byGroup.set(g, []);
+        byGroup.get(g).push({ index: i, nickname: p.nickname, instrument: x.name, level: x.level, wish: wish });
+      });
+    });
+    var rank = function (r) { return r.wish === 'wanted' ? 0 : 1; };
+    var cmp = function (a, b) { return rank(a) - rank(b) || (b.level || 0) - (a.level || 0) || a.index - b.index; };
+    var groups = (mainInstruments || []).concat([OTHER_GROUP])
+      .filter(function (g) { return byGroup.has(g); })
+      .map(function (g) { return { group: g, rows: byGroup.get(g).sort(cmp) }; });
+    if (none.length) groups.push({ group: null, rows: none.sort(cmp) });
+    return { people: people, groups: groups };
+  }
+
+  /** そのアーティストを「やりたい」か「興味あり」に入れている人の数（exceptIndex の人を除く）。 */
+  function countChosen(profiles, artist, exceptIndex) {
+    var key = textKey(artist || '');
+    return profiles.filter(function (p, i) {
+      return i !== exceptIndex && (hasArtistKey(p.wanted, key) || hasArtistKey(p.acceptable, key));
+    }).length;
+  }
+
+  /** 保存の前の確認（最終的な検証はサーバーが行う）。問題の説明の一覧を返す。 */
+  function validateDraft(d, maxYear) {
+    var errors = [];
+    var nickname = cleanText(d.nickname);
+    if (hasForbidden(d.nickname)) errors.push('ニックネームに使えない文字（改行・タブ等）が含まれています。');
+    if (cpLength(nickname) > LIMITS.nickname) errors.push('ニックネームは ' + LIMITS.nickname + ' 文字以内にしてください。');
+    if (nickname === '') errors.push('ニックネームを入力してください。');
+    if (d.enrollmentYear !== null && (d.enrollmentYear < LIMITS.yearMin || d.enrollmentYear > maxYear)) {
+      errors.push('入学年度は ' + LIMITS.yearMin + '〜' + maxYear + ' から選んでください。');
+    }
+    if (d.instruments.length > LIMITS.instruments) errors.push('楽器は ' + LIMITS.instruments + ' 件までです。');
+    d.instruments.forEach(function (i) {
+      if (!Number.isInteger(i.level)) errors.push(i.name + 'の修練度を選んでください。');
+    });
+    ['wanted', 'acceptable'].forEach(function (k) {
+      if (d[k].length > LIMITS.artistsPerList) errors.push(LIST_LABELS[k] + 'は ' + LIMITS.artistsPerList + ' 件までです。');
+    });
+    return errors;
+  }
+
+  var JST_OFFSET_MS = 9 * 3600 * 1000;
+  function jstYear(ms) { return new Date(ms + JST_OFFSET_MS).getUTCFullYear(); }
+  /** '2026-12-16' や '2026-12-16T21:32:33+09:00' を '2026/12/16' にする。 */
+  function formatDate(iso) { return typeof iso === 'string' ? iso.slice(0, 10).replace(/-/g, '/') : ''; }
+
+  /** 下書きを、掲示板のカードに出す形にする（今保存した場合の表示）。 */
+  function previewProfile(d, nowMs) {
+    return {
+      nickname: cleanText(d.nickname),
+      enrollmentYear: d.enrollmentYear,
+      instruments: d.instruments.slice(),
+      wanted: d.wanted.slice(),
+      acceptable: d.acceptable.slice(),
+      confirmedAt: new Date(nowMs + JST_OFFSET_MS).toISOString().slice(0, 10)
+    };
+  }
+
+  return {
+    LIMITS: LIMITS, FORBIDDEN_CHARS: FORBIDDEN_CHARS,
+    cpLength: cpLength, cleanText: cleanText, hasForbidden: hasForbidden, textKey: textKey,
+    emptyDraft: emptyDraft, coerceDraft: coerceDraft, draftFromProfile: draftFromProfile,
+    toSaveInput: toSaveInput, draftKey: draftKey,
+    hasInstrument: hasInstrument, addInstrument: addInstrument,
+    findArtist: findArtist, addArtist: addArtist, moveArtist: moveArtist, artistKeys: artistKeys,
+    buildArtistIndex: buildArtistIndex, indexArtistNames: indexArtistNames, suggest: suggest, validateDraft: validateDraft,
+    jstYear: jstYear, formatDate: formatDate, previewProfile: previewProfile,
+    OTHER_GROUP: OTHER_GROUP, instrumentGroup: instrumentGroup, levelText: levelText, levelFor: levelFor,
+    filterBoard: filterBoard, candidatesByInstrument: candidatesByInstrument, countChosen: countChosen
+  };
+})();
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  // ログイン開始情報は state ごとに別キーで保存する（複数タブで上書きし合わないように）
+  var PENDING_PREFIX = 'bb_pending:';
+  var SESSION_KEY = 'bb_session';
+  // ログインの有効期限切れで保存できなかったときの、編集中の内容（ログインし直した後に戻す）
+  var DRAFT_KEY = 'bb_draft';
+  var DRAFT_MAX_AGE_MS = 24 * 3600 * 1000;
+  var PENDING_MAX_AGE_MS = 10 * 60 * 1000;
+  // 自動での移動を試みてからこの時間が経っても画面が残っていれば、代わりのリンクを出す
+  var NAVIGATION_FALLBACK_MS = 2000;
+  var SUGGEST_LIMIT = 8;
+
+  function probeStorage(kind) {
+    try {
+      var s = window[kind];
+      s.setItem('__bb_probe', '1');
+      s.removeItem('__bb_probe');
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+  // ログインは同じタブで Google を往復するので、タブ単位の sessionStorage を使う
+  var store = probeStorage('sessionStorage');
+
+  // 認証セッションはメモリを正とし、再読み込み対策として sessionStorage にも置く
+  var currentSession = null;
+  // 編集画面の状態（ログインして読み込んだ後だけ存在する）
+  var ed = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function readJson(key) {
+    if (!store) return null;
+    try { return JSON.parse(store.getItem(key) || 'null'); } catch (e) { return null; }
+  }
+  function writeJson(key, value) {
+    if (!store) return false;
+    try { store.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; }
+  }
+  function removeKey(key) {
+    if (!store) return;
+    try { store.removeItem(key); } catch (e) { /* ignore */ }
+  }
+  function cleanupPending() {
+    if (!store) return;
+    try {
+      for (var i = store.length - 1; i >= 0; i--) {
+        var k = store.key(i);
+        if (k && k.indexOf(PENDING_PREFIX) === 0) {
+          var v = readJson(k);
+          if (!v || Date.now() - v.createdAt > PENDING_MAX_AGE_MS) removeKey(k);
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  // 不具合の調査用：このタブの保存領域にある開始情報の件数（0件なら保存領域自体が別になっている）
+  function countPending() {
+    if (!store) return 0;
+    var n = 0;
+    try {
+      for (var i = 0; i < store.length; i++) {
+        var k = store.key(i);
+        if (k && k.indexOf(PENDING_PREFIX) === 0) n++;
+      }
+    } catch (e) { /* ignore */ }
+    return n;
+  }
+
+  function call(fnName) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+      runner[fnName].apply(runner, args);
+    });
+  }
+  function errText(err) {
+    return '通信エラー: ' + (err && err.message ? err.message : String(err));
+  }
+
+  // --- 画面の部品（文字は必ず textContent か部品のプロパティで入れる。XSS 対策） -----------
+  // md- で始まる要素は Material Web の部品（src/MaterialWeb.html）。<head> で定義済みなので、作った時点で使える。
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  /** ボタン（md-text-button 等）。 */
+  function mdButton(tag, text, onClick, ariaLabel) {
+    var b = el(tag, '', text);
+    if (ariaLabel) b.setAttribute('aria-label', ariaLabel);
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  /** チップ（md-assist-chip 等）。文字は label プロパティで渡す（部品が文字として表示する）。 */
+  function mdChip(tag, label, onClick, ariaLabel) {
+    var c = document.createElement(tag);
+    c.label = label;
+    if (ariaLabel) c.setAttribute('aria-label', ariaLabel);
+    c.addEventListener('click', onClick);
+    return c;
+  }
+  /** 選択欄（md-outlined-select）に選択肢を足す。選ばれた状態は selected 属性で示す。 */
+  function addOption(select, value, text, selected) {
+    var o = document.createElement('md-select-option');
+    o.value = value;
+    if (selected) o.setAttribute('selected', '');
+    var headline = el('div', '', text);
+    headline.slot = 'headline';
+    o.appendChild(headline);
+    select.appendChild(o);
+  }
+  function setMsg(id, text, cls) {
+    var e = $(id);
+    e.textContent = text || '';
+    e.classList.remove('ok', 'ng');
+    if (cls) e.classList.add(cls);
+  }
+
+  function addRow(dl, key, value, cls) {
+    dl.appendChild(el('dt', '', key));
+    var dd = el('dd', cls || '', value === null || value === undefined ? '（なし）' : String(value));
+    dl.appendChild(dd);
+  }
+
+  var envExtra = [];
+  function renderEnv() {
+    var dl = $('env');
+    dl.textContent = '';
+    addRow(dl, '画面', BOOT.view);
+    addRow(dl, 'iframe origin', location.origin);
+    addRow(dl, 'sessionStorage', store ? '利用可' : '利用不可', store ? 'ok' : 'ng');
+    addRow(dl, 'User-Agent', navigator.userAgent);
+    addRow(dl, '時刻', new Date().toString());
+    envExtra.forEach(function (r) { addRow(dl, r[0], r[1], r[2]); });
+  }
+  function addEnv(rows) {
+    envExtra = envExtra.concat(rows);
+    renderEnv();
+  }
+
+  var VIEWS = ['login-view', 'loading-view', 'load-error-view', 'edit-view'];
+  function showView(id) {
+    VIEWS.forEach(function (v) { $(v).hidden = v !== id; });
+    $('account').hidden = !currentSession || id === 'login-view';
+  }
+
+  // --- ログイン ---------------------------------------------------------
+
+  var NO_STORAGE_MESSAGE = 'このブラウザではストレージが使えないため、ログインできません。別のブラウザでお試しください。';
+
+  // 「Googleでログイン」を押すと、準備（api_beginLogin）をしてから Google の画面へ移動する。
+  // サンドボックス内の画面からスクリプトで最上位の画面を移動できるのは、利用者の操作の直後だけで、
+  // 準備の応答を待つ間にその有効期間が切れたり、ブラウザが許さなかったりすることがある。
+  // そのときは準備済みのリンクを表示し、押してもらう（docs/decisions.md ADR-001）。
+  function showLoginStart(message, cls) {
+    currentSession = null;
+    ed = null;
+    showView('login-view');
+    var start = $('login-start');
+    var link = $('login-link');
+    link.hidden = true;
+    link.href = '';
+    start.disabled = false;
+    start.hidden = !store;
+    if (!store) return setMsg('login-status', NO_STORAGE_MESSAGE, 'ng');
+    setMsg('login-status', message || '', cls);
+  }
+
+  function showNavigationFallback() {
+    $('login-start').hidden = true;
+    $('login-link').hidden = false;
+    setMsg('login-status', '自動で移動しない場合は、下のボタンを押してください。');
+  }
+
+  $('login-start').addEventListener('click', function () {
+    var start = $('login-start');
+    start.disabled = true;
+    setMsg('login-status', 'ログインの準備をしています…');
+    call('api_beginLogin').then(function (res) {
+      if (!res.ok) { start.disabled = false; return setMsg('login-status', res.error.message, 'ng'); }
+      cleanupPending();
+      if (!writeJson(PENDING_PREFIX + res.data.state, { binding: res.data.binding, createdAt: Date.now() })) {
+        start.hidden = true;
+        return setMsg('login-status', NO_STORAGE_MESSAGE, 'ng');
+      }
+      $('login-link').href = res.data.authUrl;
+      setMsg('login-status', 'Google のログイン画面へ移動しています…');
+      try {
+        window.top.location.href = res.data.authUrl;
+      } catch (e) {
+        return showNavigationFallback();
+      }
+      setTimeout(showNavigationFallback, NAVIGATION_FALLBACK_MS);
+    }, function (err) {
+      start.disabled = false;
+      setMsg('login-status', errText(err), 'ng');
+    });
+  });
+
+  function handleCallback() {
+    var cb = BOOT.callback || {};
+    var key = cb.state ? PENDING_PREFIX + cb.state : null;
+    var pending = key ? readJson(key) : null;
+    // アドレスバーから code / state を消す（再読み込みでの再送も防ぐ）
+    // 履歴のこの項目は「プロフィール」の画面として残す（戻る操作で戻ってきたとき用）
+    try { google.script.history.replace({ s: 'profile' }, {}, ''); } catch (e) { /* ignore */ }
+
+    addEnv([
+      ['callback.code', cb.code ? '受信（' + cb.code.length + '文字）' : '（なし）'],
+      ['callback.state', cb.state ? '受信' : '（なし）'],
+      ['callback.error', cb.error],
+      ['このタブの開始情報', pending ? 'あり' : 'なし', pending ? 'ok' : 'ng'],
+      ['このタブに保存中の開始情報の件数', countPending()]
+    ]);
+
+    if (cb.error) {
+      if (key) removeKey(key);
+      return showLoginStart('Google側でログインが完了しませんでした（' + cb.error + '）。', 'ng');
+    }
+    if (!cb.code || !cb.state) {
+      return showLoginStart('ログイン応答の形式が不正です。もう一度ログインしてください。', 'ng');
+    }
+    if (!pending) {
+      // 複数の Google アカウントにログインしているブラウザでは、Google で選んだアカウントによって
+      // この画面の配信元（保存領域）が出発時と変わり、開始情報が見つからないことがある。
+      // この画面からやり直せば配信元が揃う（docs/decisions.md ADR-001「複数の Google アカウント」）。
+      return showLoginStart('ログインを完了できませんでした。もう一度「Googleでログイン」を押し、同じアカウントを選んでください。' +
+        '複数の Google アカウントにログインしているブラウザでは、1回目にこの表示が出ることがあります。' +
+        '何度も続く場合は、シークレットウィンドウ（プライベートブラウズ）で開いてください。', 'ng');
+    }
+    if (Date.now() - pending.createdAt > PENDING_MAX_AGE_MS) {
+      removeKey(key);
+      return showLoginStart('ログインの有効期限（10分）が切れました。もう一度ログインしてください。', 'ng');
+    }
+
+    showView('loading-view');
+    call('api_completeLogin', cb.code, cb.state, pending.binding).then(function (res) {
+      removeKey(key);
+      if (!res.ok) {
+        if (res.error.detail) {
+          var d = res.error.detail;
+          addEnv([['拒否理由', d.reason, 'ng'], ['hd クレーム', d.hd], ['メールのドメイン', d.emailDomain]]);
+        }
+        return showLoginStart(res.error.message + '（' + res.error.code + '）', 'ng');
+      }
+      currentSession = res.data;
+      var persisted = writeJson(SESSION_KEY, res.data);
+      addEnv([['再読み込み後のログイン維持', persisted ? '可' : '不可（ストレージに保存できない）', persisted ? 'ok' : 'ng']]);
+      loadEditor();
+    }, function (err) {
+      showLoginStart(errText(err), 'ng');
+    });
+  }
+
+  // サーバー側でセッションが無効（期限切れ・キャッシュからの消失）なら、ログイン前の状態に戻す
+  function handleUnauthenticated(res, message) {
+    if (res && !res.ok && res.error.code === 'UNAUTHENTICATED') {
+      removeKey(SESSION_KEY);
+      showLoginStart(message || res.error.message, 'ng');
+      return true;
+    }
+    return false;
+  }
+
+  // --- 編集画面：読み込み ---------------------------------------------------
+
+  function maxYear() { return BB.jstYear(Date.now()) + 1; }
+
+  function loadEditor() {
+    showView('loading-view');
+    $('account-email').textContent = currentSession.user.email;
+    // 読み込みの間にログアウト（または別の人でログイン）したら、古い応答で編集画面を出さない（セキュリティ監査 2026-12-17）
+    var session = currentSession;
+    // 掲示板の情報は、修練度の説明と部員一覧に使う。入力候補は、本人を除いた掲載中の名前（api_getMyProfile が返す）
+    Promise.all([call('api_getMyProfile', currentSession.token), call('api_getBoard')]).then(function (r) {
+      if (currentSession !== session) return;
+      var mine = r[0];
+      var board = r[1];
+      if (handleUnauthenticated(mine)) return;
+      if (!mine.ok) return showLoadError(mine.error.message);
+      if (!board.ok) return showLoadError(board.error.message);
+      // 部員一覧の画面も、この取得結果で新しくする
+      setBoardData(board.data);
+      var profile = mine.data.profile;
+      ed = {
+        email: mine.data.email,
+        profile: profile,
+        draft: BB.draftFromProfile(profile),
+        baseRevision: profile ? profile.revision : null,
+        levelLabels: board.data.levelLabels,
+        mainInstruments: board.data.mainInstruments,
+        artistIndex: BB.indexArtistNames(mine.data.otherArtists),
+        saving: false,
+        // ニックネームの入力欄を一度離れたか（空欄の警告を出すか）
+        nicknameTouched: false
+      };
+      ed.savedKey = BB.draftKey(ed.draft);
+      restoreDraftIfAny();
+      $('artist-input').value = '';
+      $('other-instrument').value = '';
+      $('reload-latest').hidden = true;
+      $('view-on-board').hidden = true;
+      setMsg('save-status', '');
+      renderEditor();
+      showView('edit-view');
+      updateDirty();
+    }, function (err) {
+      if (currentSession !== session) return;
+      showLoadError(errText(err));
+    });
+  }
+
+  function showLoadError(message) {
+    setMsg('load-error', message, 'ng');
+    showView('load-error-view');
+  }
+  $('load-retry').addEventListener('click', function () { loadEditor(); });
+
+  /** ログインの有効期限切れで保存できなかった内容を、同じ人がログインし直したときに戻す。 */
+  function restoreDraftIfAny() {
+    var saved = readJson(DRAFT_KEY);
+    removeKey(DRAFT_KEY);
+    $('restored-note').hidden = true;
+    if (!saved || saved.email !== ed.email || !(Date.now() - saved.at < DRAFT_MAX_AGE_MS)) return;
+    ed.draft = BB.coerceDraft(saved.draft);
+    // 保存できなかったときの Revision のまま送る（その後に別の画面で更新されていれば CONFLICT になる）
+    ed.baseRevision = Number.isInteger(saved.baseRevision) ? saved.baseRevision : null;
+    var note = $('restored-note');
+    note.textContent = 'ログインし直す前に編集していた内容を戻しました。内容を確かめて「保存する」を押してください。';
+    note.hidden = false;
+  }
+
+  // --- 編集画面：表示 -------------------------------------------------------
+
+  function renderEditor() {
+    renderPublishState();
+    $('nickname').value = ed.draft.nickname;
+    renderNicknameCount();
+    renderYearOptions();
+    renderLegend();
+    renderInstruments();
+    setMsg('instrument-msg', '');
+    setMsg('artist-msg', '');
+    renderArtists();
+    renderSuggest();
+    $('published').selected = ed.draft.published;
+    renderPreview();
+  }
+
+  /** 保存済みの状態（掲示板に載っているか）。編集中の内容ではなく、サーバーの状態を表す。 */
+  function renderPublishState() {
+    var p = ed.profile;
+    var box = $('publish-state');
+    if (!p) {
+      box.textContent = 'まだ登録されていません。入力して「保存する」を押すと登録されます。';
+      box.className = 'banner';
+    } else if (p.hiddenByAdmin) {
+      box.textContent = 'このプロフィールは、管理者の判断で掲示板に表示されていません。詳しくは運営に問い合わせてください。';
+      box.className = 'banner warn';
+    } else if (p.published) {
+      box.textContent = '掲示板に掲載中です（最終確認：' + BB.formatDate(p.confirmedAt) + '）。';
+      box.className = 'banner ok';
+    } else {
+      box.textContent = '非公開です。掲示板には表示されていません。';
+      box.className = 'banner';
+    }
+  }
+
+  /**
+   * 文字数（例：3/20）と警告。部品のエラー表示（枠と文字が赤くなり、説明の代わりに errorText が出る）を使う。
+   * 空欄の警告は、一度入力欄を離れたか、保存を押した後に出す（Google フォームの必須項目と同じ）。
+   */
+  function renderNicknameCount() {
+    var max = BB.LIMITS.nickname;
+    var n = BB.cpLength(BB.cleanText(ed.draft.nickname));
+    var field = $('nickname');
+    var empty = n === 0 && ed.nicknameTouched;
+    field.supportingText = n + '/' + max;
+    field.error = n > max || empty;
+    field.errorText = n > max ? n + '/' + max : empty ? 'これは必須項目です' : '';
+  }
+
+  function renderYearOptions() {
+    var sel = $('enrollment-year');
+    sel.textContent = '';
+    var max = maxYear();
+    var y = ed.draft.enrollmentYear;
+    var current = y === null ? '' : String(y);
+    var option = function (value, text) { addOption(sel, value, text, value === current); };
+    option('', '未設定');
+    // 保存済みの値が今の選択肢の範囲外でも、そのまま表示する（保存しようとすると検証で止まる）
+    if (y !== null && y > max) option(String(y), y + '年度');
+    for (var year = max; year >= BB.LIMITS.yearMin; year--) option(String(year), year + '年度');
+    if (y !== null && y < BB.LIMITS.yearMin) option(String(y), y + '年度');
+    // 表示済みの選択欄は、後から足した選択肢の selected 属性を読まない（読むのは選択欄の初回の描画のときだけ）。
+    // また、足した選択肢は、それ自体の初回の描画が済むまで選択肢として数えられない。済んでから値で選ぶ
+    var options = Array.prototype.slice.call(sel.children);
+    Promise.all(options.map(function (o) { return o.updateComplete; })).then(function () {
+      sel.value = current;
+    });
+  }
+
+  function renderLegend() {
+    var list = $('level-legend');
+    list.textContent = '';
+    ed.levelLabels.forEach(function (label, i) {
+      list.appendChild(el('li', '', 'Lv.' + (i + BB.LIMITS.levelMin) + '：' + label));
+    });
+  }
+
+  /** 一覧の1件。名前の右に、extra（あれば）と削除ボタンを並べる。 */
+  function entry(name, onDelete, extra) {
+    var li = el('li', 'entry');
+    var head = el('div', 'entry-head');
+    head.appendChild(el('span', 'entry-name md-typescale-body-large', name));
+    var end = el('div', 'entry-end');
+    if (extra) end.appendChild(extra);
+    var del = mdButton('md-text-button', '削除', onDelete, name + 'を削除');
+    del.className = 'xs';
+    end.appendChild(del);
+    head.appendChild(end);
+    li.appendChild(head);
+    return li;
+  }
+
+  function renderInstruments() {
+    var list = $('instrument-list');
+    list.textContent = '';
+    ed.draft.instruments.forEach(function (inst, index) {
+      var li = entry(inst.name, function () {
+        ed.draft.instruments.splice(index, 1);
+        renderInstruments();
+        afterChange();
+      });
+      var sel = document.createElement('md-outlined-select');
+      sel.className = 'dense';
+      sel.setAttribute('aria-label', inst.name + 'の修練度');
+      var current = inst.level === null ? '' : String(inst.level);
+      addOption(sel, '', '修練度を選択', current === '');
+      ed.levelLabels.forEach(function (label, i) {
+        var lv = String(i + BB.LIMITS.levelMin);
+        addOption(sel, lv, 'Lv.' + lv + '：' + label, lv === current);
+      });
+      sel.addEventListener('change', function () {
+        inst.level = sel.value === '' ? null : Number(sel.value);
+        afterChange();
+      });
+      var field = el('div', 'entry-field');
+      field.appendChild(sel);
+      li.appendChild(field);
+      list.appendChild(li);
+    });
+    $('instrument-empty').hidden = ed.draft.instruments.length > 0;
+
+    var box = $('main-instrument-buttons');
+    box.textContent = '';
+    ed.mainInstruments.forEach(function (m) {
+      if (BB.hasInstrument(ed.draft, m)) return;
+      box.appendChild(mdChip('md-assist-chip', '＋ ' + m, function () { addInstrument(m); }, m + 'を追加'));
+    });
+  }
+
+  function addInstrument(name) {
+    var r = BB.addInstrument(ed.draft, name, ed.mainInstruments);
+    setMsg('instrument-msg', r.ok ? '' : r.message, 'ng');
+    if (!r.ok) return false;
+    renderInstruments();
+    afterChange();
+    // 追加した楽器の修練度を続けて選べるようにする（部品の描画が済んでから）
+    var selects = $('instrument-list').querySelectorAll('md-outlined-select');
+    if (selects.length) {
+      var last = selects[selects.length - 1];
+      last.updateComplete.then(function () { last.focus(); });
+    }
+    return true;
+  }
+
+  function renderArtists() {
+    ['wanted', 'acceptable'].forEach(function (listName) {
+      var list = $(listName + '-list');
+      list.textContent = '';
+      var names = ed.draft[listName];
+      if (!names.length) list.appendChild(el('li', 'entry empty md-typescale-body-medium muted', 'まだありません。'));
+      names.forEach(function (name, index) {
+        var toLabel = listName === 'wanted' ? '「興味あり」へ' : '「やりたい」へ';
+        var move = mdButton('md-outlined-button', toLabel, function () {
+          var r = BB.moveArtist(ed.draft, listName, index);
+          setMsg('artist-msg', r.ok ? '' : r.message, 'ng');
+          renderArtists();
+          afterChange();
+        }, name + 'を' + toLabel + '移す');
+        move.className = 'mini ' + (listName === 'wanted' ? 'to-acceptable' : 'to-wanted');
+        list.appendChild(entry(name, function () {
+          ed.draft[listName].splice(index, 1);
+          renderArtists();
+          renderSuggest();
+          afterChange();
+        }, move));
+      });
+      $(listName + '-count').textContent = '（' + names.length + '/' + BB.LIMITS.artistsPerList + '）';
+    });
+  }
+
+  function renderSuggest() {
+    var input = $('artist-input');
+    var names = BB.suggest(ed.artistIndex, input.value, BB.artistKeys(ed.draft), SUGGEST_LIMIT);
+    var box = $('artist-suggest');
+    box.textContent = '';
+    names.forEach(function (name) {
+      box.appendChild(mdChip('md-suggestion-chip', name, function () {
+        input.value = name;
+        renderSuggest();
+        input.focus();
+      }));
+    });
+    $('artist-suggest-wrap').hidden = names.length === 0;
+  }
+
+  function addArtistTo(listName) {
+    var input = $('artist-input');
+    var r = BB.addArtist(ed.draft, input.value, listName);
+    setMsg('artist-msg', r.ok ? '' : r.message, 'ng');
+    if (!r.ok) return;
+    input.value = '';
+    renderArtists();
+    renderSuggest();
+    afterChange();
+  }
+
+  function renderPreview() {
+    var box = $('preview');
+    box.textContent = '';
+    // 非公開のときは、プレビューを見出しごと出さない（運営の指示で、非公開時の説明文は置かない。2026-12-16）
+    $('preview-heading').hidden = !ed.draft.published;
+    box.hidden = !ed.draft.published;
+    if (!ed.draft.published) return;
+    box.appendChild(renderCard(BB.previewProfile(ed.draft, Date.now())));
+  }
+
+  /**
+   * 掲示板のカード（部員一覧のカード表示と、編集画面のプレビューで使う）。
+   * highlight の分類（例：ギター）の楽器を強調する（部員一覧で楽器を絞り込んでいるとき）。
+   */
+  function renderCard(p, highlight, mainInstruments) {
+    var card = el('article', 'card');
+    card.appendChild(el('div', 'nick md-typescale-headline-small', p.nickname || '（ニックネーム未入力）'));
+    if (p.enrollmentYear !== null) card.appendChild(el('div', 'md-typescale-body-medium muted', p.enrollmentYear + '年度入学'));
+    p.instruments.forEach(function (i) {
+      var hit = highlight && BB.instrumentGroup(i.name, mainInstruments) === highlight;
+      var row = el('div', 'split md-typescale-body-large' + (hit ? ' hit' : ''));
+      row.appendChild(el('span', '', i.name));
+      // 修練度は「3 / 5」の形（最大は Lv.5）
+      row.appendChild(el('span', '', BB.levelText(i.level)));
+      card.appendChild(row);
+    });
+    ['wanted', 'acceptable'].forEach(function (listName) {
+      if (!p[listName].length) return;
+      card.appendChild(el('div')).appendChild(wishBadge(listName));
+      var tags = el('div', 'tags');
+      p[listName].forEach(function (name) { tags.appendChild(el('span', 'tag md-typescale-label-large', name)); });
+      card.appendChild(tags);
+    });
+    card.appendChild(el('div', 'md-typescale-body-small muted', '最終確認：' + BB.formatDate(p.confirmedAt)));
+    return card;
+  }
+
+  // --- 編集画面：操作 -------------------------------------------------------
+
+  var dirtyShown = false;
+  function updateDirty() {
+    if (!ed || ed.saving) return;
+    var dirty = BB.draftKey(ed.draft) !== ed.savedKey;
+    if (dirty) {
+      setMsg('save-status', '保存していない変更があります。');
+      dirtyShown = true;
+    } else if (dirtyShown) {
+      setMsg('save-status', '');
+      dirtyShown = false;
+    }
+  }
+
+  function afterChange() {
+    renderPreview();
+    updateDirty();
+  }
+
+  $('nickname').addEventListener('focusout', function () {
+    if (!ed) return;
+    ed.nicknameTouched = true;
+    renderNicknameCount();
+  });
+  $('nickname').addEventListener('input', function () {
+    if (!ed) return;
+    ed.draft.nickname = $('nickname').value;
+    renderNicknameCount();
+    afterChange();
+  });
+  $('enrollment-year').addEventListener('change', function () {
+    if (!ed) return;
+    var v = $('enrollment-year').value;
+    ed.draft.enrollmentYear = v === '' ? null : Number(v);
+    afterChange();
+  });
+  $('published').addEventListener('change', function () {
+    if (!ed) return;
+    ed.draft.published = $('published').selected;
+    afterChange();
+  });
+
+  function onEnter(id, action) {
+    $(id).addEventListener('keydown', function (e) {
+      // 日本語入力の確定の Enter では動かさない
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        action();
+      }
+    });
+  }
+  function addOtherInstrument() {
+    if (!ed) return;
+    if (addInstrument($('other-instrument').value)) $('other-instrument').value = '';
+  }
+  $('add-other-instrument').addEventListener('click', addOtherInstrument);
+  onEnter('other-instrument', addOtherInstrument);
+
+  $('artist-input').addEventListener('input', function () { if (ed) renderSuggest(); });
+  $('add-wanted').addEventListener('click', function () { if (ed) addArtistTo('wanted'); });
+  $('add-acceptable').addEventListener('click', function () { if (ed) addArtistTo('acceptable'); });
+  onEnter('artist-input', function () { if (ed) addArtistTo('wanted'); });
+  onEnter('nickname', function () { $('nickname').blur(); });
+
+  function timeText() {
+    var d = new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  function setSaving(on) {
+    ed.saving = on;
+    var b = $('save');
+    b.disabled = on;
+    b.textContent = on ? '保存中…' : '保存する';
+  }
+
+  function save() {
+    if (!ed || ed.saving) return;
+    ed.nicknameTouched = true;
+    renderNicknameCount();
+    var errors = BB.validateDraft(ed.draft, maxYear());
+    // 追加ボタンを押していない入力が残っていれば、黙って捨てずに知らせる
+    if (BB.cleanText($('artist-input').value) !== '') {
+      errors.push('アーティスト名の入力欄に文字が残っています。「やりたい」か「興味あり」に追加するか、消してから保存してください。');
+    }
+    if (BB.cleanText($('other-instrument').value) !== '') {
+      errors.push('楽器名の入力欄に文字が残っています。「追加」を押すか、消してから保存してください。');
+    }
+    if (errors.length) return setMsg('save-status', errors[0], 'ng');
+    $('reload-latest').hidden = true;
+    $('view-on-board').hidden = true;
+    setSaving(true);
+    setMsg('save-status', '保存しています…');
+    var sent = BB.toSaveInput(ed.draft);
+    var token = currentSession ? currentSession.token : '';
+    call('api_saveMyProfile', token, sent, ed.baseRevision).then(function (res) {
+      setSaving(false);
+      if (res.ok) {
+        // サーバーが整えた値（空白の整理・楽器名の表記など）で画面を作り直す
+        ed.profile = res.data.profile;
+        ed.draft = BB.draftFromProfile(ed.profile);
+        ed.baseRevision = ed.profile.revision;
+        ed.savedKey = BB.draftKey(ed.draft);
+        $('restored-note').hidden = true;
+        renderEditor();
+        dirtyShown = false;
+        var listed = ed.profile.published && !ed.profile.hiddenByAdmin;
+        setMsg('save-status', '保存しました（' + timeText() + '）。' + (listed ? '掲示板に反映されています。' : ''), 'ok');
+        $('view-on-board').hidden = !listed;
+        // 次に部員一覧を開くときは取り直す
+        boardStale = true;
+        return;
+      }
+      var code = res.error.code;
+      if (code === 'UNAUTHENTICATED') {
+        writeJson(DRAFT_KEY, { email: ed.email, draft: ed.draft, baseRevision: ed.baseRevision, at: Date.now() });
+        handleUnauthenticated(res, 'ログインの有効期限が切れたため、保存できませんでした。もう一度ログインしてください。' +
+          '編集中の内容はこのタブに一時保存してあり、ログインすると元に戻ります。');
+        return;
+      }
+      setMsg('save-status', res.error.message, 'ng');
+      if (code === 'CONFLICT') $('reload-latest').hidden = false;
+    }, function (err) {
+      setSaving(false);
+      setMsg('save-status', errText(err) + '（保存できていない可能性があります）', 'ng');
+    });
+  }
+  $('save').addEventListener('click', save);
+  $('reload-latest').addEventListener('click', function () { loadEditor(); });
+
+  // --- ログアウト ---------------------------------------------------------
+
+  $('logout').addEventListener('click', function () {
+    var btn = $('logout');
+    btn.disabled = true;
+    call('api_logout', currentSession ? currentSession.token : '').then(function (res) {
+      btn.disabled = false;
+      if (!res.ok) { setMsg('account-msg', 'ログアウトに失敗しました。もう一度お試しください。', 'ng'); return; }
+      removeKey(SESSION_KEY);
+      removeKey(DRAFT_KEY);
+      showLoginStart('ログアウトしました。');
+    }, function (err) {
+      btn.disabled = false;
+      setMsg('account-msg', errText(err) + '（ログアウトは完了していません）', 'ng');
+    });
+  });
+
+  // --- 画面の切り替えと履歴 ------------------------------------------------
+  // 画面は3つ：board-view（部員一覧・アーティスト別）、detail-view（1人の詳細）、profile-view（登録・編集）。
+  // 移動を google.script.history に積み、端末の「戻る」で前の画面に戻れるようにする（docs/decisions.md ADR-008）。
+  // 状態：{ s: 'board', tab: 'members'|'artists', artist?: 名前 } / { s: 'detail', i: 番号, nick: ニックネーム, gen: 取得の世代 } / { s: 'profile' }
+  // 画面内の「戻る」ボタンは、今の履歴の項目を置き換える（google.script.history には履歴を戻す操作が無いため）。
+
+  var SCREENS = ['board-view', 'detail-view', 'profile-view'];
+  var currentScreen = null;
+  var scrollMemo = {};
+  function showScreen(id, keepScroll) {
+    if (currentScreen) scrollMemo[currentScreen] = window.scrollY;
+    if ($('filter-dialog').open) $('filter-dialog').close();
+    SCREENS.forEach(function (s) { $(s).hidden = s !== id; });
+    currentScreen = id;
+    window.scrollTo(0, keepScroll ? (scrollMemo[id] || 0) : 0);
+  }
+  function scriptHistory() {
+    try { return google.script.history || null; } catch (e) { return null; }
+  }
+  function go(state, mode) {
+    var h = scriptHistory();
+    try {
+      if (h && mode === 'push') h.push(state, null, null);
+      if (h && mode === 'replace') h.replace(state, null, null);
+    } catch (e) { /* 履歴に積めなくても画面は切り替える */ }
+    applyState(state);
+  }
+  function applyState(st) {
+    if (st && st.s === 'detail') return openDetail(st.i, st.nick, st.gen);
+    if (st && st.s === 'profile') return openProfile();
+    openBoard((st && st.tab) || 'members', st ? st.artist : undefined);
+  }
+  (function () {
+    var h = scriptHistory();
+    if (h && h.setChangeHandler) h.setChangeHandler(function (e) { applyState(e && e.state); });
+  })();
+
+  $('to-profile').addEventListener('click', function () { go({ s: 'profile' }, 'push'); });
+  $('to-board').addEventListener('click', function () { go({ s: 'board', tab: ui.tab }, 'replace'); });
+  $('view-on-board').addEventListener('click', function () {
+    // 自分のニックネームで検索した状態で開く（掲示板に ID は無いので、名前で探す）
+    ui.query = ed && ed.profile ? ed.profile.nickname : '';
+    $('member-query').value = ui.query;
+    ui.instrument = null;
+    ui.wantedOnly = false;
+    go({ s: 'board', tab: 'members' }, 'push');
+  });
+
+  function openProfile() {
+    showScreen('profile-view', true);
+    // 編集中の内容は、画面を離れても保つ
+    if (ed) return showView('edit-view');
+    if (!currentSession) {
+      var saved = readJson(SESSION_KEY);
+      if (saved && saved.expiresAt > Date.now()) currentSession = saved;
+      else removeKey(SESSION_KEY);
+    }
+    if (currentSession) loadEditor();
+    else showLoginStart();
+  }
+
+  // --- 部員一覧・アーティスト別 ---------------------------------------------
+
+  // 掲示板のデータ（取得するたびに gen を増やす。詳細の画面は gen が同じときだけ開く）
+  var boardData = null;
+  var boardGen = 0;
+  // 保存した後など、次に開くときに取り直すべきか
+  var boardStale = false;
+  var ui = { tab: 'members', query: '', instrument: null, wantedOnly: false, sort: 'level', layout: 'rows', artistWantedOnly: false };
+
+  function setBoardData(data) {
+    boardGen++;
+    boardData = {
+      profiles: data.profiles,
+      levelLabels: data.levelLabels,
+      mainInstruments: data.mainInstruments,
+      artistIndex: BB.buildArtistIndex(data.profiles),
+      gen: boardGen
+    };
+    boardStale = false;
+  }
+
+  function openBoard(tab, artist) {
+    ui.tab = tab === 'artists' ? 'artists' : 'members';
+    if (typeof artist === 'string') $('artist-query').value = artist;
+    $('board-tabs').activeTabIndex = ui.tab === 'artists' ? 1 : 0;
+    showScreen('board-view', true);
+    if (!boardData || boardStale) return loadBoard();
+    renderBoard();
+  }
+
+  var boardRequest = 0;
+  function loadBoard() {
+    var req = ++boardRequest;
+    $('members-pane').hidden = true;
+    $('artists-pane').hidden = true;
+    $('board-load').hidden = false;
+    $('board-retry').hidden = true;
+    setMsg('board-status', '読み込んでいます…');
+    call('api_getBoard').then(function (res) {
+      if (req !== boardRequest) return;
+      if (!res.ok) return showBoardError(res.error.message);
+      setBoardData(res.data);
+      renderBoard();
+    }, function (err) {
+      if (req !== boardRequest) return;
+      showBoardError(errText(err));
+    });
+  }
+  function showBoardError(message) {
+    setMsg('board-status', message, 'ng');
+    $('board-retry').hidden = false;
+  }
+  $('board-retry').addEventListener('click', loadBoard);
+
+  function renderBoard() {
+    $('board-load').hidden = true;
+    $('members-pane').hidden = ui.tab !== 'members';
+    $('artists-pane').hidden = ui.tab !== 'artists';
+    if (ui.tab === 'members') {
+      // 選択欄は、隠れている間に作られると選んだ値を表示しないことがあるので、見える状態で入れ直す
+      $('sort').value = ui.sort;
+      renderMembers();
+    } else {
+      renderArtistPane();
+    }
+  }
+
+  $('board-tabs').addEventListener('change', function () {
+    var tab = $('board-tabs').activeTabIndex === 1 ? 'artists' : 'members';
+    if (tab !== ui.tab) go({ s: 'board', tab: tab }, 'replace');
+  });
+
+  function appendSlot(parent, slot, text) {
+    var e = el('div', '', text);
+    e.slot = slot;
+    parent.appendChild(e);
+    return e;
+  }
+  function chevron() {
+    var icon = el('md-icon', '', 'chevron_right');
+    icon.slot = 'end';
+    return icon;
+  }
+  /** 希望度の札（押せない）。 */
+  function wishBadge(listName) {
+    return el('span', 'wish md-typescale-label-medium ' + listName, listName === 'wanted' ? 'やりたい' : '興味あり');
+  }
+  function openDetailFor(i) {
+    go({ s: 'detail', i: i, nick: boardData.profiles[i].nickname, gen: boardData.gen }, 'push');
+  }
+
+  function renderMembers() {
+    var d = boardData;
+    var hits = BB.filterBoard(d.profiles, { query: ui.query, instrument: ui.instrument, wantedOnly: ui.wantedOnly, sort: ui.sort }, d.mainInstruments);
+    $('member-count').textContent = hits.length + '人';
+    renderActiveFilters();
+    var rows = $('member-rows');
+    var cards = $('member-cards');
+    rows.textContent = '';
+    cards.textContent = '';
+    rows.hidden = ui.layout !== 'rows' || !hits.length;
+    cards.hidden = ui.layout !== 'cards' || !hits.length;
+    hits.forEach(function (i, k) {
+      if (ui.layout === 'cards') {
+        cards.appendChild(renderCard(d.profiles[i], ui.instrument, d.mainInstruments));
+        return;
+      }
+      if (k) rows.appendChild(el('md-divider', 'li-divider'));
+      rows.appendChild(memberRow(i));
+    });
+    var empty = $('member-empty');
+    empty.hidden = hits.length > 0;
+    empty.textContent = d.profiles.length ? '条件に合う部員はいません。' : 'まだ掲載されている部員はいません。';
+  }
+
+  /** 1人1行：ニックネームと入学年度、楽器と修練度、アーティスト（「やりたい」→「興味あり」の順。入りきらなければ省く）。 */
+  function memberRow(i) {
+    var p = boardData.profiles[i];
+    var item = document.createElement('md-list-item');
+    item.setAttribute('type', 'button');
+    var head = appendSlot(item, 'headline', p.nickname);
+    if (p.enrollmentYear !== null) head.appendChild(el('span', 'md-typescale-body-small muted', '　' + p.enrollmentYear + '年度入学'));
+    appendSlot(item, 'supporting-text', p.instruments.length
+      ? p.instruments.map(function (x) { return x.name + ' ' + BB.levelText(x.level); }).join('・')
+      : '楽器の登録なし');
+    var names = p.wanted.concat(p.acceptable);
+    if (names.length) {
+      var line = el('div', 'li-one');
+      line.slot = 'supporting-text';
+      line.appendChild(el('span', '', names.join('、')));
+      item.appendChild(line);
+    }
+    item.appendChild(chevron());
+    item.addEventListener('click', function () { openDetailFor(i); });
+    return item;
+  }
+
+  // 使っている条件（× で外せる。押すと絞り込みの窓を開く）
+  function renderActiveFilters() {
+    var set = $('active-filters');
+    set.textContent = '';
+    if (ui.instrument) {
+      set.appendChild(conditionChip(ui.instrument, '楽器の条件（' + ui.instrument + '）を外す', function () { ui.instrument = null; }));
+    }
+    if (ui.wantedOnly) {
+      set.appendChild(conditionChip('「やりたい」のみ', '「やりたい」のみの条件を外す', function () { ui.wantedOnly = false; }));
+    }
+    set.hidden = set.children.length === 0;
+  }
+  function conditionChip(label, removeLabel, clear) {
+    var c = document.createElement('md-input-chip');
+    c.label = label;
+    c.setAttribute('aria-label-remove', removeLabel);
+    c.addEventListener('remove', function (e) {
+      // 部品が自分で消えるのを止め、条件から作り直す
+      e.preventDefault();
+      clear();
+      renderMembers();
+    });
+    c.addEventListener('click', openFilter);
+    return c;
+  }
+
+  function openFilter() {
+    if (!boardData) return;
+    var set = $('filter-instruments');
+    set.textContent = '';
+    boardData.mainInstruments.concat([BB.OTHER_GROUP]).forEach(function (g) {
+      var c = document.createElement('md-filter-chip');
+      c.label = g;
+      c.selected = g === ui.instrument;
+      // 楽器は1つだけ選べる（部品が選択を切り替えた後に、他の選択を外す）
+      c.addEventListener('click', function () {
+        if (!c.selected) return;
+        Array.prototype.forEach.call(set.children, function (o) { if (o !== c) o.selected = false; });
+      });
+      set.appendChild(c);
+    });
+    $('filter-wanted-only').selected = ui.wantedOnly;
+    $('filter-dialog').show();
+  }
+  $('open-filter').addEventListener('click', openFilter);
+  $('filter-apply').addEventListener('click', function () {
+    var picked = Array.prototype.filter.call($('filter-instruments').children, function (c) { return c.selected; })[0];
+    ui.instrument = picked ? picked.label : null;
+    ui.wantedOnly = $('filter-wanted-only').selected;
+    $('filter-dialog').close();
+    renderMembers();
+  });
+  $('filter-clear').addEventListener('click', function () {
+    ui.instrument = null;
+    ui.wantedOnly = false;
+    $('filter-dialog').close();
+    renderMembers();
+  });
+
+  $('member-query').addEventListener('input', function () {
+    ui.query = $('member-query').value;
+    if (boardData) renderMembers();
+  });
+  onEnter('member-query', function () { $('member-query').blur(); });
+  $('sort').addEventListener('change', function () {
+    ui.sort = $('sort').value === 'recent' ? 'recent' : 'level';
+    if (boardData) renderMembers();
+  });
+  $('layout').addEventListener('segmented-button-set-selection', function (e) {
+    ui.layout = e.detail.index === 1 ? 'cards' : 'rows';
+    if (boardData) renderMembers();
+  });
+
+  /** アーティスト別：入力に合うアーティストを候補として出し、1つに決まったら楽器ごとの候補者を出す。 */
+  function renderArtistPane() {
+    var d = boardData;
+    var q = $('artist-query').value;
+    var key = BB.textKey(q);
+    var exact = key ? d.artistIndex.filter(function (e) { return e.key === key; })[0] : null;
+    var choices = exact ? [] : BB.suggest(d.artistIndex, q, [], SUGGEST_LIMIT);
+    var set = $('artist-choices');
+    set.textContent = '';
+    choices.forEach(function (name) {
+      set.appendChild(mdChip('md-suggestion-chip', name, function () { chooseArtist(name); }));
+    });
+    set.hidden = choices.length === 0;
+    var box = $('artist-groups');
+    box.textContent = '';
+    var summary = $('artist-summary');
+    if (!exact) {
+      summary.textContent = !d.artistIndex.length ? 'まだアーティストを登録している部員はいません。'
+        : key === '' ? 'アーティストを選ぶと、楽器ごとの候補者が出ます。'
+        : choices.length ? '候補から選んでください。'
+        : '「' + BB.cleanText(q) + '」を選んでいる部員はいません。';
+      return;
+    }
+    var r = BB.candidatesByInstrument(d.profiles, exact.name, ui.artistWantedOnly, d.mainInstruments);
+    summary.textContent = r.people
+      ? '「' + exact.name + '」の候補：' + r.people + '人'
+      : '「' + exact.name + '」を「やりたい」に入れている部員はいません。';
+    r.groups.forEach(function (g) {
+      var wrap = el('div');
+      wrap.appendChild(el('div', 'subhead md-typescale-title-small', (g.group === null ? '楽器の登録なし' : g.group) + '（' + g.rows.length + '人）'));
+      var list = el('md-list', 'grp');
+      g.rows.forEach(function (row, k) {
+        if (k) list.appendChild(el('md-divider'));
+        list.appendChild(candidateRow(row, g.group));
+      });
+      wrap.appendChild(list);
+      box.appendChild(wrap);
+    });
+  }
+  function candidateRow(row, group) {
+    var item = document.createElement('md-list-item');
+    item.setAttribute('type', 'button');
+    appendSlot(item, 'headline', row.nickname + (group === BB.OTHER_GROUP ? '（' + row.instrument + '）' : ''));
+    var end = el('div', 'cand-end');
+    end.slot = 'end';
+    if (row.level !== null) end.appendChild(el('span', '', BB.levelText(row.level)));
+    end.appendChild(wishBadge(row.wish));
+    item.appendChild(end);
+    item.addEventListener('click', function () { openDetailFor(row.index); });
+    return item;
+  }
+  function chooseArtist(name) {
+    $('artist-query').value = name;
+    go({ s: 'board', tab: 'artists', artist: name }, 'replace');
+  }
+  $('artist-query').addEventListener('input', function () { if (boardData) renderArtistPane(); });
+  onEnter('artist-query', function () { $('artist-query').blur(); });
+  $('artist-wanted-only').addEventListener('change', function () {
+    ui.artistWantedOnly = $('artist-wanted-only').selected;
+    if (boardData) renderArtistPane();
+  });
+
+  // --- 1人の詳細 -----------------------------------------------------------
+
+  function openDetail(i, nick, gen) {
+    var p = boardData && boardData.gen === gen ? boardData.profiles[i] : null;
+    // 掲示板を取り直した後などで、同じ人を指せないときは一覧に戻す
+    if (!p || p.nickname !== nick) return openBoard(ui.tab);
+    showScreen('detail-view', false);
+    var box = $('detail-content');
+    box.textContent = '';
+    var head = el('div', 'dhead');
+    head.appendChild(el('h1', 'md-typescale-headline-medium', p.nickname));
+    head.appendChild(el('p', 'md-typescale-body-medium muted',
+      (p.enrollmentYear !== null ? p.enrollmentYear + '年度入学・' : '') + '最終確認 ' + BB.formatDate(p.confirmedAt)));
+    box.appendChild(head);
+    box.appendChild(el('h2', 'dsec md-typescale-title-medium', '楽器と修練度'));
+    if (p.instruments.length) {
+      var ins = el('md-list', 'dlist');
+      p.instruments.forEach(function (x) {
+        var item = document.createElement('md-list-item');
+        appendSlot(item, 'headline', x.name);
+        // 修練度の説明（Settings シートの Lv.1〜Lv.5）
+        var label = Number.isInteger(x.level) ? boardData.levelLabels[x.level - BB.LIMITS.levelMin] : '';
+        if (label) appendSlot(item, 'supporting-text', label);
+        appendSlot(item, 'trailing-supporting-text', BB.levelText(x.level));
+        ins.appendChild(item);
+      });
+      box.appendChild(ins);
+    } else {
+      box.appendChild(el('p', 'dsec text md-typescale-body-medium muted', '楽器の登録はありません。'));
+    }
+    ['wanted', 'acceptable'].forEach(function (listName) {
+      var names = p[listName];
+      if (!names.length) return;
+      box.appendChild(el('md-divider'));
+      var sec = el('div', 'dsec');
+      sec.appendChild(wishBadge(listName));
+      sec.appendChild(el('span', 'md-typescale-body-medium muted', names.length + '件'));
+      box.appendChild(sec);
+      var list = el('md-list', 'dlist');
+      names.forEach(function (name) {
+        var item = document.createElement('md-list-item');
+        item.setAttribute('type', 'button');
+        appendSlot(item, 'headline', name);
+        var n = BB.countChosen(boardData.profiles, name, i);
+        appendSlot(item, 'supporting-text', n ? 'ほかに ' + n + '人が選んでいます' : 'ほかに選んでいる人はいません');
+        item.appendChild(chevron());
+        // 押すと、アーティスト別の画面でこのアーティストを開く
+        item.addEventListener('click', function () { go({ s: 'board', tab: 'artists', artist: name }, 'push'); });
+        list.appendChild(item);
+      });
+      box.appendChild(list);
+    });
+  }
+  $('detail-back').addEventListener('click', function () { go({ s: 'board', tab: ui.tab }, 'replace'); });
+
+  // --- 起動 -------------------------------------------------------------
+
+  renderEnv();
+  if (BOOT.view === 'callback') {
+    // Google から戻ってきたとき：ログインを完了して、プロフィールの画面を出す
+    showScreen('profile-view', false);
+    handleCallback();
+  } else {
+    go({ s: 'board', tab: 'members' }, 'replace');
+  }
+})();
+</script>
+</body>
+</html>

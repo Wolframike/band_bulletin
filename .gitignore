@@ -1,0 +1,15 @@
+# 認証情報・機密情報（絶対にコミットしない）
+.clasprc.json
+*.secret*
+.env
+.env.*
+client_secret*.json
+
+# ローカル生成物
+node_modules/
+trash/
+.DS_Store
+backup/
+.playwright-mcp/
+# セキュリティ監査の報告と基準（未修正の指摘を含むので、リポジトリに入れない）
+audit/
