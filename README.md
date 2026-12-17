@@ -1,180 +1,246 @@
 # Band Bulletin
 
-バンドサークルの部員プロフィール掲示板。部員が「演奏できる楽器と修練度」「やりたい／興味ありのアーティスト」を登録し、他の部員が閲覧・検索できる。
+A member profile board for a university band club. Each member lists the instruments they play, with a skill level from 1 to 5, and two lists of artists: the ones they want to play and the ones they would also be happy to play. Anyone with the URL can browse and search the board without signing in. Only members signed in with a `keio.jp` Google account can edit, and each member can edit only their own profile.
 
-- 閲覧：URL を知っていれば誰でも（ログイン不要）
-- 登録・編集：慶應の Google アカウント（@keio.jp）でログインした本人のみ
-- 運用費：0円（Google Apps Script + Google スプレッドシート）
+The app runs entirely on Google Apps Script and Google Sheets, so hosting costs nothing. "Band Bulletin" is an internal name only: the app's screens never show it, and the browser tab reads 部員一覧.
 
-## 現在の状態
+## Status
 
-**Phase 1（データベース・バックエンド）**。いまの画面は検証用で、掲示板・プロフィール編集の画面はまだない。
+- Live: deployment version 12 (2026-12-17). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
+- Next: Phase 5, testing with members and the release.
 
-- 2026-12-10：`docs/setup.md` の手順1〜9が完了し、検証用の画面を公開した。
-- 2026-12-16：Phase 0（認証方式の技術検証）を終え、OAuth 方式で進めることにした。結果は [docs/phase0-checklist.md](docs/phase0-checklist.md) を参照。
-- 2026-12-16：Phase 1 のサーバー側（プロフィールの保存・掲示板の取得）をバージョン5としてデプロイした。画面（Phase 2・3）はまだ無い。
-- 2026-12-16：Phase 2 のプロフィール編集画面（Material Design 3）をバージョン6としてデプロイした。
-- 2026-12-17：Phase 3 の掲示板（部員一覧・アーティスト別・1人の詳細）をバージョン7としてデプロイした。開くと部員一覧が出る。
-- 2026-12-17：アーティスト名の入力候補から本人の登録分を除く修正を、バージョン8としてデプロイした。
-- 2026-12-17：`Blacklist` シート（ADR-009）と、セキュリティ監査の指摘の修正（ADR-010）を、バージョン9としてデプロイした。
-- 2026-12-17：Phase 4 の年度リセット・追加リセット（ADR-011）を、バージョン10としてデプロイした。最初の年次リセットは 2028年4月1日。
-- 2026-12-17：`Log` シートの記録（ADR-012）と、監査・独自チェック（Fable・Sol）の指摘の修正を、バージョン11としてデプロイした。
-  - デプロイの直後、1分ほどは前のバージョンの画面が出ることがあった（観察した挙動）。確認は少し待ってから行う。
-- URL などは下の「管理対象の所在」に記載している。
-
-## 構成
+## Architecture
 
 ```
-ブラウザ ──(閲覧・API呼び出し: google.script.run)──▶ GAS Webアプリ（運営アカウントとして実行）
-   │                                                    │
-   └─(ログイン: Google OAuth/OIDC)─▶ Google ─(code)─▶  ├─ UrlFetchApp → Google トークンエンドポイント
-                                                        ├─ CacheService（ログイン開始情報・セッション）
-                                                        └─ Spreadsheet（データベース、非公開）
+Browser (page served by HtmlService)
+ ├─ google.script.run ────────────────▶ Apps Script web app (runs as the club account)
+ │                                        ├─ SpreadsheetApp ─▶ Profiles / Settings / Blacklist / Log
+ │                                        ├─ CacheService ───▶ login state, sessions, rate-limit counters
+ │                                        └─ UrlFetchApp ────▶ Google token endpoint
+ └─ top-level navigation ─▶ Google sign-in ─(code, state)─▶ /exec (doGet)
 ```
 
-認証方式の詳細と根拠は [docs/decisions.md](docs/decisions.md) を参照。
+This is a standalone Apps Script project; it is not bound to the Spreadsheet, which it opens by ID. The UI is a single page, and searching, filtering and sorting run in the browser.
 
-## ディレクトリ構成
+### Stack
 
-```
-src/                 GAS に反映されるコード（clasp の rootDir）
-  appsscript.json    マニフェスト（タイムゾーン・権限・Webアプリ設定）
-  Main.js            doGet（画面の入口）
-  Auth.js            ログイン・セッション（認証方式を差し替えるときはここ）
-  Profile.js         本人のプロフィールの取得・保存、入力の検証
-  Board.js           掲示板（公開してよい項目だけを返す）
-  Reset.js           年度リセット・追加リセット（掲載開始日時）
-  Blacklist.js       Blacklist シート（アドレスで掲載を止める）
-  Log.js             Log シート（登録・編集・公開・非公開・再掲載の記録）
-  Settings.js        Settings シート（管理者が変える設定）
-  Store.js           Spreadsheet の読み書き（見出し名で列を探す・数式として解釈させない）
-  Config.js          設定値・入力の上限・Script Properties の読み出し
-  Util.js            共通処理（エラー処理・ロック・レート制限など）
-  Index.html         画面（デザインは Material Design 3。docs/decisions.md ADR-007）
-  MaterialWeb.html   画面の部品（Material Web）をまとめた生成ファイル。手で編集しない
-tools/               開発用（MaterialWeb.html の作り方。GAS には反映しない）
-test/                ローカルテスト（Node.js 標準機能のみ）
-docs/
-  setup.md           初回構築・作り直しの手順
-  decisions.md       設計判断の記録
-  phase0-checklist.md
-```
-
-## Spreadsheet（データベース）
-
-- `Profiles`・`Settings`・`Blacklist`・`Log` シートは、最初にプロフィールが保存されたときに自動で作られる。手作業の初期化は要らない。
-- アプリが自分で書き換えるのは、`Profiles` の本人の行と、`Settings` の「掲載開始日時」の値だけである（リセットが来たとき。下の「年度リセット」）。`Log` には行を足すだけである。
-- 列は見出し名で探すので、並べ替えやメモ用の列の追加をしてもよい。**見出しの名前は変えないこと。**
-  - 特に `UserId` と `Email` は非公開の列である。見出しを消したり、ほかの列の見出しを貼り付けたりすると、掲示板と保存が「見出しが足りません」「見出しが重複しています」のエラーで止まる（非公開の値を公開しないため）。見出しを元に戻せば直る。
-- 各列の意味と、データの形を決めた理由は [docs/decisions.md](docs/decisions.md) の ADR-005 を参照。
-- Phase 0 で使った `Phase0Test` シートは、今は使っていない。削除してよい。
-
-### プロフィールの管理（管理者）
-
-- **不適切なプロフィールを掲示板から外す**：`Profiles` シートの、その行の `HiddenByAdmin` を TRUE にする。本人は解除できない。
-  - 掲示板に戻すときは FALSE にする。空欄にすると、非表示のままになる。
-- **プロフィールを消す**：その行を削除する。本人が再びログインして保存すれば、新しい行が作られる。
-  - 部員の保存と同時に行を削除すると、まれに他の人の行を上書きすることがある。掲示板から外すだけなら、削除ではなく `HiddenByAdmin` を使う。
-- `Published` は本人の公開設定である。管理者が FALSE にしても、本人が公開に戻せる。
-- **ある部員を、アドレスで掲示板に出さないようにする**：`Blacklist` シートの「メールアドレス」の列に、その部員の慶應のアドレスを書く。「メモ」は自由に使ってよい。
-  - 本人の公開設定や `HiddenByAdmin` にかかわらず出なくなる。本人が保存し直しても、本人が登録し直しても出ない。
-  - 本人の編集画面には「管理者の判断で掲示板に表示されていません」と出る。ログインと編集はできる。
-  - アドレスの行を消せば戻る。大文字・小文字、全角・半角、前後の空白の違いは区別しない。
-  - 照合するのは、その部員が最後に保存したときのアドレスである。アドレスが変わった部員は、新しいアドレスで保存すると再び出るので、新しいアドレスも書き足す。
-  - 1行目の見出し（「メールアドレス」「メモ」）は消さないこと。見出しが壊れていると、掲示板と保存が止まる（出すべきでない人を出さないため）。
-
-### Log シート（記録）
-
-部員が保存するたびに、何をしたかを1行ずつ足す（何も変わらない保存は記録しない）。アプリは書くだけで、掲示板にも本人の画面にも出ない。
-
-| 列 | 内容 |
+| Layer | Technology |
 |---|---|
-| 日時 | 保存した日時（日本時間） |
-| メールアドレス | 保存した部員のアドレス（ログインした Google アカウントのもの） |
-| ニックネーム | 保存した後のニックネーム |
-| 操作 | `登録`（最初の保存）・`編集`・`公開`・`非公開`・`再掲載`（掲載期限が切れた後に公開のまま保存） |
-| 内容 | `登録` は全項目。ほかは変わった項目だけ（例：`楽器：ギター 2→3 -ドラム +ベース 1`、`やりたい：-Indigo la End +東京事変　興味あり：+おいしくるメロンパン`）。変更が無ければ「（内容の変更なし）」 |
+| Runtime | Google Apps Script, V8 runtime |
+| Web app | `HtmlService`; runs as the deploying (club) account; access `ANYONE_ANONYMOUS` |
+| Client–server calls | `google.script.run` with six `api_*` functions |
+| UI | Plain JavaScript; Material Web 2.5.0 components bundled by esbuild into `src/MaterialWeb.html`; Roboto and Material Symbols from Google Fonts |
+| Sign-in | Google OpenID Connect, authorization code flow with PKCE, completed on the server |
+| Sessions | Random 64-hex-character tokens stored in `CacheService` for 2 hours; the page keeps its token in `sessionStorage` |
+| Database | One private Google Spreadsheet |
+| Tooling | clasp 3.3.0; Node.js 20 or later for tests (`node:test`, no dependencies) |
 
-- 調べたいときは、列で絞り込んだり並べ替えたりしてよい。行は消してよい。
-- **メールアドレスと、非公開のプロフィールの内容も残る。** Spreadsheet を部員に共有しないこと。部員からプロフィールの削除を求められたら、`Profiles` の行と一緒に、その部員の `Log` の行も消す。
-- 見出し（1行目）が壊れていると記録されない。保存は止まらず、Apps Script の「実行数」にエラーが出る。
-- 管理者が Spreadsheet で直接行った操作（`HiddenByAdmin`・行の削除・`Blacklist`・リセット）、失敗した保存、ログイン・ログアウトは記録されない。
+## Repository layout
 
-### Settings シート
-
-- 「項目」「値」「説明」の3列である。値だけを変える。
-- **`Settings` と `Blacklist` のシートは、消したり名前を変えたりしないこと。**（`Log` は、消しても次の保存で空のシートが作られ、記録が続く） シートが無いと、アプリは「設定なし」「ブラックリストなし」として動き、何も知らせない。
-  - リセットで外したプロフィールや、ブラックリストの部員が掲示板に戻る。次に誰かが保存すると、空のシートが作り直される。
-  - 間違えて消したときは、Spreadsheet の「変更履歴」から元に戻す。
-- 1行目の見出し（「項目」「値」）は消さないこと。見出しが壊れていると、掲示板と保存が止まる（リセットで外したプロフィールを誤って出さないため）。
-- 修練度の説明（Lv.1〜Lv.5）は、ここで変えると掲示板に反映される。
-  - コード（`src/Settings.js`）の初期値は、シートに項目が無いときだけ書き足される。コードの初期値を変えても、すでにあるシートの値は変わらない。
-
-### 年度リセット・追加リセット（管理者）
-
-リセットは、プロフィールを消さずに掲示板から外す。外れた部員は、ログインすると前の内容が入った編集画面で「掲載期限が切れた」と表示され、「内容を確認して再掲載する」を押すと戻る。
-
-- **年次リセット**：毎年「年次リセット日」（初期値 `04-01`）の午前0時（日本時間）に、それより前に最後に確認（公開で保存）したプロフィールが掲示板から外れる。
-  - 止めるときは「年次リセット」の値を `無効` にする。「年次リセット日」を空欄にしても止まらない（空欄や読めない値は `04-01` とみなす）。
-  - **`無効` から `有効` に戻すと、過去で最も近い年次リセット日が、その場で効く。** 例：2027年10月に戻すと、2027年4月1日のリセットがその時点で効く。
-  - **2027年4月の年次リセットは行わない**（公開が2026年12月のため。運営の判断、2026-12-17）。最初の年次リセットは 2028年4月1日 0:00 で、以後毎年動く。
-    - これはコードの定数（`src/Config.js` の `ANNUAL_RESET_FIRST_YEAR_`）で決めてあり、Settings で操作することは無い。「年次リセット」は `有効` のままでよい。
-- **追加リセット**：「追加リセット日時」の値に `2027-01-15 00:00` の形で日時（日本時間）を書くと、その日時に同じことが起きる。未来の日時なら、その時刻になってから効く。
-  - 複数あるときは、項目名が「追加リセット日時」の行を増やす。
-  - 日時は `2027/01/15 0:00:00` のように、Spreadsheet が日時の形に変えて表示していても読める。年月日の順でない表示（`1/15/2027` など）は読めない。
-  - 読めない値は無視される（掲示板は止まらない）。書いた後は、掲示板で効いたことを確かめる。
-  - 効いた後に「追加リセット日時」の行を消すときは、先に「掲載開始日時」にその日時が入っていることを確かめる。まだ入っていないうちに消すと、外れた部員が戻る（ふつうは、リセットの後に誰かが掲示板を開いた時点で入る）。
-- **掲載開始日時**：アプリが自動で書く。リセットが効くと、その日時に進む。この日時より前に確認されたプロフィールは掲示板に出ない。
-  - すでに効いたリセットは、「追加リセット日時」の行を消しても、年次リセットを無効にしても戻らない（掲載開始日時が残るため）。
-  - **間違ったリセットを取り消す**：そのリセットの「追加リセット日時」の行を消し（または値を空にし）、そのあと「掲載開始日時」を前の値に書き換える（リセットが1度も来ていなかったなら空欄にする）。順番が逆だと、すぐにまた進む。
-    - 前の値が分かるよう、追加リセットを書く前に、今の「掲載開始日時」の値を控えておく。
-    - 年次リセットを取り消すときは、先に「年次リセット」を `無効` にしてから「掲載開始日時」を戻す。`有効` のままだと、直近の年次リセットとしてすぐにまた進む。
-  - **未来の日時は書かないこと**（予定のリセットは「追加リセット日時」に書く）。書いた場合は次のとおりになる。
-    - その時刻までは使われない。その時刻より前にリセットが来ると、そのリセットの日時で上書きされる。
-    - 上書きされないまま時刻が来ると、その時刻にリセットとして効く。
-
-## ローカルでのテスト
-
-```sh
-npm test
+```
+src/                    Apps Script sources (clasp rootDir)
+  appsscript.json       Manifest: time zone, OAuth scopes, web app settings
+  Main.js               doGet: renders the page and validates the OAuth callback parameters
+  Auth.js               Sign-in, ID token claim checks, sessions
+  Profile.js            The member's own profile: read, validate, save
+  Board.js              Public board: listing rules and the allowlist of public fields
+  Reset.js              Annual and extra resets (the listing start)
+  Settings.js           Settings sheet: defaults and parsing
+  Blacklist.js          Blacklist sheet: hide members by address
+  Log.js                Log sheet: one row for each save that changes something
+  Store.js              Sheet I/O: columns by header name, strings written as text
+  Config.js             Limits, constants, Script Properties access
+  Util.js               Response envelope, script lock, rate limits, encoding helpers
+  Index.html            The single-page UI
+  MaterialWeb.html      Generated Material Web bundle; do not edit
+tools/                  Builds MaterialWeb.html (not deployed)
+test/                   Node tests against a mock of the Apps Script services
+docs/
+  admin.md              Operations guide for administrators (Japanese)
+  setup.md              First-time setup (Japanese)
+  decisions.md          Architecture decision records ADR-001 to ADR-012 (Japanese)
+  phase0-checklist.md   Phase 0 sign-in experiments (Japanese)
+THREAT-MODEL.md         Threat model used by the security audits
 ```
 
-テストに外部パッケージは使っていない（`npm install` なしで動く）。`test/gas-harness.js` が GAS のサービスを模擬する。実機での確認の代わりにはならない。
+## Server API
 
-画面（`src/Index.html`）の処理は、`<script id="bb-core">` の部分だけを `test/client.test.js` が取り出して確かめる。サーバーと同じ規則（上限・禁止文字・比較用のキー）であることもここで確かめる。画面の表示と操作そのものは、実機で確認する。
+These are the only functions the page can call (ADR-003). Every other function name ends in `_`, which keeps it out of reach of `google.script.run`. `PUBLIC_FUNCTIONS` in `test/web.test.js` pins this list, so adding or removing one fails the tests.
 
-## 画面の部品（Material Web）を作り直す
-
-`src/MaterialWeb.html` は生成ファイルである。部品を足すときや、版を上げるときだけ作り直す。
-
-```sh
-npm install                # 開発用の依存パッケージ（版は package.json で固定）
-npm run build:material     # tools/material-web.entry.js に並べた部品を src/MaterialWeb.html にまとめる
-npm test                   # 版が package.json と一致しているかも確かめる
-```
-
-画面の見た目は、サーバーなしのプレビューで確かめられる：`node test/preview.js <出力先.html>` で作ったファイルを、ローカルの HTTP サーバー経由でブラウザで開く。部員一覧から始まり、「プロフィール」で編集画面になる（状況は URL の `#new` `#conflict` `#empty` などで選ぶ。詳しくは test/preview.js の先頭）。
-
-## 構築・デプロイ
-
-[docs/setup.md](docs/setup.md) を参照。
-
-## 管理対象の所在
-
-すべてサークル運営用の一般Googleアカウントが所有する。どのアカウントかは `clasp -u circle show-authorized-user` で確認できる。
-ID は構築後にここへ記入する（いずれも機密情報ではない。クライアントシークレットはここに書かない）。
-
-| 対象 | ID | URL |
+| Function | Auth | Purpose |
 |---|---|---|
-| Webアプリ（部員に配る URL） | デプロイID `AKfycbyPINIQgZC4GNYgz_X_SIlwwKcz3OqqFB5c4xzJeIbMcVc-8N2BmmW0eLroEsFYhXZG` | https://script.google.com/a/macros/keio.jp/s/AKfycbyPINIQgZC4GNYgz_X_SIlwwKcz3OqqFB5c4xzJeIbMcVc-8N2BmmW0eLroEsFYhXZG/exec （LINE で配るときは末尾に `?openExternalBrowser=1` を付ける。理由は docs/decisions.md ADR-001「複数の Google アカウント」） |
-| Webアプリの標準の URL（リダイレクトURI・`WEBAPP_URL` に登録している形） | 同上 | https://script.google.com/macros/s/AKfycbyPINIQgZC4GNYgz_X_SIlwwKcz3OqqFB5c4xzJeIbMcVc-8N2BmmW0eLroEsFYhXZG/exec |
-| GAS プロジェクト「Band Bulletin」（エディタ） | scriptId `1ESLOv7PY0X-TovdSgAOHwK3OePi7Nma1uivs3llNFN5sHeGOb6DRmk2j`（`.clasp.json` にも記載） | https://script.google.com/d/1ESLOv7PY0X-TovdSgAOHwK3OePi7Nma1uivs3llNFN5sHeGOb6DRmk2j/edit |
-| GAS の実行ログ（エラー調査用） | — | https://script.google.com/home/projects/1ESLOv7PY0X-TovdSgAOHwK3OePi7Nma1uivs3llNFN5sHeGOb6DRmk2j/executions |
-| Spreadsheet（データベース） | `1BcH4RI4Aqd36imeUtiaAXL01QyZdIN93fRMUdIRucOU` | https://docs.google.com/spreadsheets/d/1BcH4RI4Aqd36imeUtiaAXL01QyZdIN93fRMUdIRucOU/edit |
-| Google Cloud プロジェクト（組織なし） | （作成済み・ID 未記入） | https://console.cloud.google.com |
-| OAuth 同意画面・テストユーザー | — | https://console.cloud.google.com/auth/audience （上記プロジェクトを選んだ状態で開く） |
-| OAuth クライアント（種類：ウェブ アプリケーション） | （作成済み・クライアントID 未記入） | https://console.cloud.google.com/auth/clients |
-| 機密情報（クライアントシークレット等） | — | GAS エディタ →「プロジェクトの設定」→「スクリプト プロパティ」 |
+| `doGet(e)` | none | Returns the page. On the OAuth redirect, passes the shape-checked `code`, `state` and `error` to the page. Never writes data and never exchanges the code. |
+| `api_getBoard()` | none | Listed profiles (public fields only), skill-level labels, main instruments |
+| `api_beginLogin()` | none | Creates the state, nonce, PKCE verifier and browser binding value; returns the Google authorization URL |
+| `api_completeLogin(code, state, binding)` | none | Consumes the state, exchanges the code, checks the ID token, issues a session |
+| `api_logout(token)` | none | Deletes the session |
+| `api_getMyProfile(token)` | session | Own profile, artist suggestions taken from other listed members, current listing start |
+| `api_saveMyProfile(token, input, expectedRevision, listingStart)` | session | Validates and saves the caller's own profile |
 
-- Webアプリの標準の URL は、OAuth クライアントの「承認済みのリダイレクト URI」と Script Property `WEBAPP_URL` にも、完全に同じ形で登録されている。部員に配る慶應ドメイン形式の URL は登録しない。コード更新時は `update-deployment` で同じデプロイIDを更新し、URL を変えない（`docs/setup.md`「デプロイ」）。
-- Google Cloud コンソールの利用には、運営アカウントの2段階認証が必要である（`docs/setup.md` 手順5）。
+Each `api_*` function returns `{ ok: true, data }` or `{ ok: false, error: { code, message, detail } }`. `message` is Japanese text for the user. The codes are:
+
+`BAD_REQUEST`, `VALIDATION`, `UNAUTHENTICATED`, `STATE_INVALID`, `TOKEN_EXCHANGE_FAILED`, `TOKEN_INVALID`, `ACCOUNT_REJECTED`, `CONFLICT`, `RESET`, `BUSY`, `RATE_LIMIT`, `CONFIG`, `INTERNAL`.
+
+An unexpected exception is written to the execution log and returned as `INTERNAL`, with no details.
+
+## Authentication
+
+1. `api_beginLogin` stores the nonce, the PKCE verifier and a SHA-256 hash of the binding value in `CacheService`, keyed by the state, for 10 minutes. It returns an authorization URL with `scope=openid email`, `prompt=select_account` and `code_challenge_method=S256`. The URL also carries `hd`, which only filters Google's account chooser. The page stores the binding value in `sessionStorage`, and the user follows a `target="_top"` link to Google.
+2. Google redirects to `WEBAPP_URL?code=…&state=…`. `doGet` checks the shape of the parameters and passes them to the page.
+3. The page calls `api_completeLogin`.
+   - The server deletes the state only when the binding hash matches. This makes the state single-use, and the deletion runs under the script lock.
+   - It exchanges the code at the token endpoint, sending the client secret and the PKCE verifier.
+   - It checks the ID token claims: `iss`, `aud` (single audience), `azp`, `exp` and `iat` (60 s clock skew), `nonce`, `sub`, `email_verified`, and `hd` against `ALLOWED_DOMAINS`.
+4. The session holds `sub`, `email` and `hd` in `CacheService` for 2 hours. If its domain is removed from `ALLOWED_DOMAINS`, the session stops working before it expires.
+
+The ID token's signature is not verified. The token comes directly from Google's token endpoint over TLS, in a request authenticated with the client secret (OpenID Connect Core 1.0 §3.1.3.7, item 6). Do not use this check for a token received any other way. ADR-001 gives the rationale and the alternatives that were rejected.
+
+Functions that need a session get the user only from `requireSessionUser_(token)`. No ID or address sent by the client decides whose row is read or written.
+
+## Data model
+
+The app creates any missing sheet on the first save. It finds columns by header name, so administrators may reorder columns or add their own. Every string is written with a leading `'`, so Sheets never reads a value as a formula, number or date (ADR-005).
+
+### `Profiles`: one row per member
+
+| Column | Stored as | Public | Notes |
+|---|---|---|---|
+| `UserId` | string | no | Google `sub`; the row key |
+| `Email` | string | no | Address at the last save |
+| `Nickname` | string | yes | 1–20 characters |
+| `EnrollmentYear` | number or empty | yes | From 2000 to next year |
+| `Instruments` | JSON `[{ "name", "level" }]` | yes | Up to 10; level 1–5; names up to 20 characters |
+| `WantedArtists` | JSON `string[]` | yes | Up to 30 names, each up to 50 characters |
+| `AcceptableArtists` | JSON `string[]` | yes | Same as above |
+| `Published` | boolean | no | The member's own switch |
+| `CreatedAt`, `UpdatedAt` | ISO 8601 string in JST | no | |
+| `ConfirmedAt` | ISO 8601 string in JST | date only | Time of the last save with `Published` on; used for resets and board order |
+| `Revision` | integer | no | Optimistic concurrency; a new row starts at its creation time in ms |
+| `HiddenByAdmin` | boolean | no | Set only by administrators |
+
+A profile is listed when it is published, has a nickname, is not hidden (`HiddenByAdmin` or `Blacklist`), and was confirmed at or after the listing start. If two rows have the same `UserId`, only the first counts. The board is sorted by `ConfirmedAt`, newest first. `api_getBoard` builds each entry from an explicit allowlist (`publicProfileView_`).
+
+### `Settings`: rows of `項目`, `値`, `説明`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `年次リセット` | `有効` | `無効` turns off the annual reset |
+| `年次リセット日` | `04-01` | Month and day of the annual reset, at 00:00 JST |
+| `追加リセット日時` | empty | An extra reset, as `YYYY-MM-DD HH:MM` in JST; repeat the key for more |
+| `掲載開始日時` | empty | Written by the app: the latest reset that has taken effect |
+| `Lv.1` to `Lv.5` | labels | Skill-level descriptions shown in the UI |
+
+The app adds default rows only for missing keys and never overwrites a value an administrator set.
+
+### `Blacklist`: rows of `メールアドレス`, `メモ`
+
+A profile whose `Email` appears here is never listed, whatever its own flags say. Matching uses NFKC, lowercase, and trimmed whitespace (ADR-009).
+
+### `Log`: rows of `日時`, `メールアドレス`, `ニックネーム`, `操作`, `内容`
+
+The app adds one row for each save that changes something. The `操作` column is one of `登録`, `編集`, `公開`, `非公開` or `再掲載`, and `内容` holds a compact diff. The app never reads this sheet. If the row cannot be written, the save still succeeds and the error goes to the execution log (ADR-012).
+
+## Listing resets
+
+The app uses no time-based triggers. Every read computes the listing start as the latest of these:
+
+- the stored `掲載開始日時`, unless it is in the future;
+- the most recent annual reset date, counting only years from `ANNUAL_RESET_FIRST_YEAR_` (2028) on;
+- every extra reset whose time has passed.
+
+Profiles confirmed before the listing start drop off the board; their data is kept. When the computed value is later than the stored one, the app writes it back. A read only tries briefly for the lock to do this; a save does it inside its own lock. Once written, later edits to the reset settings cannot bring old profiles back.
+
+A member whose profile has dropped off sees a notice in the editor and can re-list it by saving with `Published` on. A published save whose `listingStart` differs from the current value returns `RESET`, so a page opened before a reset cannot re-list the profile without showing that notice first. See ADR-011.
+
+## Integrity and limits
+
+- **Lock**: saves and state consumption run under the script lock (`LockService`, `tryLock` for 10 s), and fail with `BUSY` if they cannot get it. A save flushes its writes before it releases the lock.
+- **Optimistic concurrency**: a save sends the `Revision` it loaded and fails with `CONFLICT` if the row has changed since.
+- **Last check before writing**: just before writing, the save re-reads the headers and the row's `UserId`, and fails with `BUSY` if either has moved. A very short race remains and is accepted (ADR-005).
+- **Ambiguous sheets fail closed**: a duplicated header, or a missing required header (such as `UserId` or `Email`) on a sheet with data, causes a `CONFIG` error instead of possibly returning private values.
+- **Input**: the server validates every field. Text is normalized to NFC and runs of whitespace are collapsed. Control characters and bidirectional formatting characters are rejected. Lengths count code points. Duplicates are compared after NFKC and lowercasing.
+- **Rate limits** (fixed 10-minute windows in `CacheService`): 20 saves per user; 300 sign-in starts and 60 code exchanges across the whole script.
+
+## Configuration
+
+Script Properties (Apps Script editor → Project Settings):
+
+| Property | Required | Description |
+|---|---|---|
+| `OAUTH_CLIENT_ID` | yes | OAuth client of the type "Web application" |
+| `OAUTH_CLIENT_SECRET` | yes | Its secret. Stored only here: never in the code, the repository or the Spreadsheet |
+| `WEBAPP_URL` | yes | The canonical `/exec` URL; must exactly match the registered redirect URI |
+| `SPREADSHEET_ID` | yes | The database Spreadsheet |
+| `ALLOWED_DOMAINS` | no | Comma-separated `hd` values; default `keio.jp` |
+
+If a required property is missing, the API returns `CONFIG` and the execution log names the missing property, never its value. Limits and other constants, including `ANNUAL_RESET_FIRST_YEAR_`, are in `src/Config.js`.
+
+## Development
+
+```sh
+npm test                          # all tests; no npm install needed
+npm install                       # dev dependencies, only for the bundle below
+npm run build:material            # tools/material-web.entry.js -> src/MaterialWeb.html
+node test/preview.js <out.html>   # UI preview with a fake server; open it via a local HTTP server
+```
+
+- `test/gas-harness.js` loads the files in `src/` with mocks of `SpreadsheetApp`, `CacheService`, `LockService`, `PropertiesService`, `UrlFetchApp`, `HtmlService` and `Utilities`. The tests do not replace checking on the real deployment.
+- `test/client.test.js` extracts the `<script id="bb-core">` block from `Index.html` and checks that the browser applies the same limits, forbidden characters and comparison keys as the server.
+- The preview starts on the board. Choose the editor scenario with the URL hash: `#new`, `#existing`, `#conflict`, `#expired`, `#hidden`, `#loggedout`, `#empty`, `#reset`, `#stale`. The header of `test/preview.js` describes each one.
+- Rebuild `MaterialWeb.html` only to add components or change the version. `npm test` checks that the bundle matches the version in `package.json`.
+
+## Deployment
+
+The Apps Script project, Spreadsheet and Google Cloud project all belong to the club's Google account. clasp is signed in to that account as the named user `circle`; always pass `-u circle`.
+
+```sh
+clasp -u circle push
+clasp -u circle update-deployment <deploymentId> -d "<summary>"
+```
+
+- Always update the existing deployment. `create-deployment` issues a new URL, which breaks the registered redirect URI, `WEBAPP_URL` and the URL members already have.
+- To roll back, point the deployment at an earlier version: `clasp -u circle update-deployment <deploymentId> -V <version>`.
+- For about a minute after a deployment, the previous version may still be served. This was observed, not documented.
+- First-time setup (Cloud project, consent screen, OAuth client, Script Properties) is in [docs/setup.md](docs/setup.md).
+
+### Versions
+
+| Version | Date | Change |
+|---|---|---|
+| 5 | 2026-12-16 | Phase 1: profile storage and board API |
+| 6 | 2026-12-16 | Phase 2: profile editor (Material Design 3) |
+| 7 | 2026-12-17 | Phase 3: board (member list, by artist, member detail) |
+| 8 | 2026-12-17 | The member's own artists removed from the suggestions |
+| 9 | 2026-12-17 | `Blacklist` sheet; security audit fixes (ADR-009, ADR-010) |
+| 10 | 2026-12-17 | Phase 4: annual and extra resets (ADR-011) |
+| 11 | 2026-12-17 | `Log` sheet; fixes from the audit and independent reviews (ADR-012) |
+| 12 | 2026-12-17 | Board filter: several instruments, matched by any or all (ADR-008) |
+
+### Resources
+
+None of these IDs is secret. Never write the client secret here.
+
+| Resource | ID | URL |
+|---|---|---|
+| Member URL (Keio domain form) | Deployment `AKfycbyPINIQgZC4GNYgz_X_SIlwwKcz3OqqFB5c4xzJeIbMcVc-8N2BmmW0eLroEsFYhXZG` | https://script.google.com/a/macros/keio.jp/s/AKfycbyPINIQgZC4GNYgz_X_SIlwwKcz3OqqFB5c4xzJeIbMcVc-8N2BmmW0eLroEsFYhXZG/exec (add `?openExternalBrowser=1` when sharing on LINE; see ADR-001) |
+| Canonical web app URL (redirect URI and `WEBAPP_URL`) | Same deployment | https://script.google.com/macros/s/AKfycbyPINIQgZC4GNYgz_X_SIlwwKcz3OqqFB5c4xzJeIbMcVc-8N2BmmW0eLroEsFYhXZG/exec |
+| Apps Script project | scriptId `1ESLOv7PY0X-TovdSgAOHwK3OePi7Nma1uivs3llNFN5sHeGOb6DRmk2j` (also in `.clasp.json`) | https://script.google.com/d/1ESLOv7PY0X-TovdSgAOHwK3OePi7Nma1uivs3llNFN5sHeGOb6DRmk2j/edit |
+| Execution log | — | https://script.google.com/home/projects/1ESLOv7PY0X-TovdSgAOHwK3OePi7Nma1uivs3llNFN5sHeGOb6DRmk2j/executions |
+| Spreadsheet | `1BcH4RI4Aqd36imeUtiaAXL01QyZdIN93fRMUdIRucOU` | https://docs.google.com/spreadsheets/d/1BcH4RI4Aqd36imeUtiaAXL01QyZdIN93fRMUdIRucOU/edit |
+| Google Cloud project (no organization) | Not recorded | https://console.cloud.google.com |
+| OAuth consent screen and test users | — | https://console.cloud.google.com/auth/audience (with the project above selected) |
+| OAuth client (Web application) | Client ID not recorded | https://console.cloud.google.com/auth/clients |
+| Secrets | — | Apps Script editor → Project Settings → Script Properties |
+
+- Only the canonical URL is registered, exactly as shown, both as the redirect URI and as `WEBAPP_URL`. The Keio-domain URL given to members is not registered.
+- The Google Cloud console requires 2-step verification on the club account (docs/setup.md, step 5).
+
+## Security
+
+- The server takes the user only from its own session and finds the row by the session's `sub`. Hiding buttons in the UI is not access control.
+- The `hd` claim of the ID token is checked on the server. The `hd` parameter in the sign-in URL only filters the account chooser.
+- Sign-in uses PKCE (S256), a nonce, and a single-use state bound to the browser (RFC 9700, RFC 7636, OpenID Connect Core 1.0).
+- The public board returns only allowlisted fields. Addresses, `sub`, timestamps other than the confirmation date, and profiles that are not listed never appear in it.
+- Secrets live only in Script Properties. Tokens, authorization codes and the client secret are never logged.
+- The Spreadsheet is private to the club account. It holds members' addresses and unpublished content, including in `Log`, so it must not be shared.
+- Threat model: [THREAT-MODEL.md](THREAT-MODEL.md). Audit and review records: ADR-010, ADR-011 and ADR-012 in [docs/decisions.md](docs/decisions.md).

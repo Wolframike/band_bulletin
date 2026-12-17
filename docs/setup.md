@@ -93,7 +93,7 @@ clasp -u circle create-deployment -d "initial"
 2. アプリケーションの種類：**ウェブ アプリケーション（Web application）**。
 3. 名前：`band-bulletin-web`（任意）。
 4. 「承認済みの JavaScript 生成元」：**空欄のまま**。
-5. 「承認済みのリダイレクト URI」：手順3の Webアプリ URL（`https://script.google.com/macros/s/<デプロイID>/exec`）を**完全に一致する形で**1つ追加する。現在の値は README の「管理対象の所在」にある。末尾は `/exec` で終わり、`/` や `?…` を付けない。
+5. 「承認済みのリダイレクト URI」：手順3の Webアプリ URL（`https://script.google.com/macros/s/<デプロイID>/exec`）を**完全に一致する形で**1つ追加する。現在の値は README の「Resources」にある。末尾は `/exec` で終わり、`/` や `?…` を付けない。
 6. 作成すると、クライアントID とクライアントシークレットが表示される。
 
 > クライアントシークレットはチャット・メール・リポジトリに貼らない。次の手順で Script Properties に直接貼る。
@@ -118,7 +118,7 @@ clasp -u circle create-deployment -d "initial"
   - `"client_id"` の値（`….apps.googleusercontent.com`）→ `OAUTH_CLIENT_ID`
   - `"client_secret"` の値（通常 `GOCSPX-` で始まる）→ `OAUTH_CLIENT_SECRET`
   - JSON のそれ以外の項目は使わない。`"redirect_uris"` が `WEBAPP_URL` と一致しているかの確認には使える。
-- 現在の `WEBAPP_URL` と `SPREADSHEET_ID` の値は、README の「管理対象の所在」に記載している。
+- 現在の `WEBAPP_URL` と `SPREADSHEET_ID` の値は、README の「Resources」に記載している。
 
 ## 9. スクリプトの権限を承認する（初回のみ）
 

@@ -214,7 +214,7 @@ const BOARD = [
   { nickname: 'ゆい', enrollmentYear: 2026, instruments: [], wanted: ['東京事変'], acceptable: [], confirmedAt: '2026-12-13' },
   { nickname: 'さとう', enrollmentYear: 2023, instruments: [{ name: 'ギター', level: 3 }], wanted: [], acceptable: ['ＴＯＫＹＯ'], confirmedAt: '2026-12-12' },
 ];
-const filter = (cond) => [...BB.filterBoard(BOARD, Object.assign({ query: '', instrument: null, wantedOnly: false, sort: 'recent' }, cond), MAINS)];
+const filter = (cond) => [...BB.filterBoard(BOARD, Object.assign({ query: '', instruments: [], match: 'any', wantedOnly: false, sort: 'recent' }, cond), MAINS)];
 
 test('部員一覧：条件なし・更新順は受け取った順のまま', () => {
   assert.deepEqual(filter({}), [0, 1, 2, 3, 4]);
@@ -235,18 +235,44 @@ test('部員一覧：「やりたい」のみは、アーティスト名の一�
 });
 
 test('部員一覧：楽器の絞り込み。主要楽器以外は「その他」', () => {
-  assert.deepEqual(filter({ instrument: 'ギター' }), [0, 2, 4]);
-  assert.deepEqual(filter({ instrument: BB.OTHER_GROUP }), [2]);
-  assert.deepEqual(filter({ instrument: 'ドラム' }), []);
+  assert.deepEqual(filter({ instruments: ['ギター'] }), [0, 2, 4]);
+  assert.deepEqual(filter({ instruments: [BB.OTHER_GROUP] }), [2]);
+  assert.deepEqual(filter({ instruments: ['ドラム'] }), []);
+  // 1つだけなら「どれか」と「全部」は同じ
+  assert.deepEqual(filter({ instruments: ['ギター'], match: 'all' }), [0, 2, 4]);
   assert.equal(BB.instrumentGroup('サックス', MAINS), 'その他');
   assert.equal(BB.instrumentGroup('ベース', MAINS), 'ベース');
 });
 
+test('部員一覧：楽器を2つ以上選んだとき、「どれか」はどれかを弾ける人、「全部」は全部を弾ける人', () => {
+  assert.deepEqual(filter({ instruments: ['ギター', 'ベース'] }), [0, 2, 4]);
+  assert.deepEqual(filter({ instruments: ['ギター', 'ベース'], match: 'all' }), [0]);
+  assert.deepEqual(filter({ instruments: ['ボーカル', 'ギター'] }), [0, 1, 2, 4]);
+  assert.deepEqual(filter({ instruments: ['ボーカル', 'ギター'], match: 'all' }), []);
+  // 「その他」も1つの分類として扱う（サックスとギターを弾く Kenta）
+  assert.deepEqual(filter({ instruments: ['ギター', BB.OTHER_GROUP], match: 'all' }), [2]);
+  // 検索・「やりたい」のみとも組み合わさる
+  assert.deepEqual(filter({ instruments: ['ギター', 'ボーカル'], query: '東京事変', wantedOnly: true }), [0]);
+});
+
 test('部員一覧：修練度順は、楽器を選んでいればその楽器、なければ最も高い楽器。同じなら受け取った順', () => {
   assert.deepEqual(filter({ sort: 'level' }), [2, 1, 0, 4, 3]);
-  assert.deepEqual(filter({ sort: 'level', instrument: 'ギター' }), [0, 4, 2]);
-  assert.equal(BB.levelFor(BOARD[3], null, MAINS), 0);
+  assert.deepEqual(filter({ sort: 'level', instruments: ['ギター'] }), [0, 4, 2]);
+  assert.equal(BB.levelFor(BOARD[3], [], 'any', MAINS), 0);
+  assert.equal(BB.levelFor(BOARD[3], null, 'any', MAINS), 0);
   assert.equal(BB.levelText(3), '3 / 5');
+});
+
+test('部員一覧：複数の楽器での修練度順は、「どれか」なら選んだ楽器で最も高い修練度、「全部」なら最も低い修練度', () => {
+  // Kenta：サックス 5（その他）・ギター 1。たなか：ギター 3・ベース 2。さとう：ギター 3
+  assert.equal(BB.levelFor(BOARD[2], ['ギター', BB.OTHER_GROUP], 'any', MAINS), 5);
+  assert.equal(BB.levelFor(BOARD[2], ['ギター', BB.OTHER_GROUP], 'all', MAINS), 1);
+  assert.equal(BB.levelFor(BOARD[0], ['ギター', 'ベース'], 'any', MAINS), 3);
+  assert.equal(BB.levelFor(BOARD[0], ['ギター', 'ベース'], 'all', MAINS), 2);
+  // 弾かない分類は 0 として数える（「全部」では絞り込みで外れるので、並べ替えには出てこない）
+  assert.equal(BB.levelFor(BOARD[4], ['ギター', 'ベース'], 'all', MAINS), 0);
+  assert.deepEqual(filter({ sort: 'level', instruments: ['ギター', BB.OTHER_GROUP] }), [2, 0, 4]);
+  assert.deepEqual(filter({ sort: 'level', instruments: ['ギター', 'ベース'] }), [0, 4, 2]);
   assert.equal(BB.levelText(null), '– / 5');
 });
 

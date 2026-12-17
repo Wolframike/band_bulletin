@@ -179,6 +179,8 @@
     md-list.dlist md-list-item { --md-list-item-trailing-supporting-text-size: 16px; --md-list-item-trailing-supporting-text-color: var(--md-sys-color-on-surface); }
     md-dialog { max-width: 400px; }
     .dlg-sec { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+    /* 楽器を2つ以上選んだときの「どれか弾ける／全部弾ける」（Trello の Any match／Exact match に倣う。ADR-008） */
+    #filter-match { display: block; width: 100%; margin-top: 4px; }
   </style>
 </head>
 <body class="md-typescale-body-large">
@@ -243,6 +245,11 @@
       <div class="dlg-sec">
         <div class="md-typescale-title-small">楽器</div>
         <md-chip-set id="filter-instruments" aria-label="楽器"></md-chip-set>
+        <md-outlined-segmented-button-set id="filter-match" aria-label="選んだ楽器の扱い" hidden>
+          <!-- 選択の印（チェックマーク）は出さない。幅 360px の端末で「どれか弾ける 12人」が2行に折れるため。選んだ方は塗りで分かる -->
+          <md-outlined-segmented-button id="match-any" no-checkmark selected></md-outlined-segmented-button>
+          <md-outlined-segmented-button id="match-all" no-checkmark></md-outlined-segmented-button>
+        </md-outlined-segmented-button-set>
       </div>
       <label class="switch-row">
         <span>「やりたい」のみ</span>
@@ -562,31 +569,47 @@ var BB = (function () {
   }
   /** 修練度の表記（「3 / 5」）。 */
   function levelText(level) { return (Number.isInteger(level) ? level : '–') + ' / ' + LIMITS.levelMax; }
-  /** その分類の楽器の修練度のうち最も高いもの。分類が null なら全楽器のうち最も高いもの。無ければ 0。 */
-  function levelFor(p, group, mainInstruments) {
-    var best = 0;
-    p.instruments.forEach(function (i) {
-      if (group && instrumentGroup(i.name, mainInstruments) !== group) return;
-      if (Number.isInteger(i.level) && i.level > best) best = i.level;
-    });
-    return best;
+  /**
+   * 修練度順に並べるときの、その人の修練度。無ければ 0。
+   * - groups が空（楽器を選んでいない）：全楽器のうち最も高いもの。
+   * - match が 'any'（どれか弾ける）：選んだ分類の楽器のうち最も高いもの。
+   * - match が 'all'（全部弾ける）：選んだ分類ごとの最も高い修練度のうち、最も低いもの（苦手な方が上限になるため）。
+   */
+  function levelFor(p, groups, match, mainInstruments) {
+    var bestOf = function (group) {
+      var best = 0;
+      p.instruments.forEach(function (i) {
+        if (group && instrumentGroup(i.name, mainInstruments) !== group) return;
+        if (Number.isInteger(i.level) && i.level > best) best = i.level;
+      });
+      return best;
+    };
+    if (!groups || !groups.length) return bestOf(null);
+    var levels = groups.map(bestOf);
+    return match === 'all' ? Math.min.apply(null, levels) : Math.max.apply(null, levels);
   }
   function hasArtistKey(list, key) { return list.some(function (a) { return textKey(a) === key; }); }
 
   /**
    * 部員一覧の絞り込みと並べ替え。条件に合う人の番号（profiles の添字）を返す。
    * - query：ニックネームかアーティスト名の一部（全角・半角、大文字・小文字の違いは無視）
-   * - instrument：楽器の分類（主要楽器の名前か「その他」）。null なら絞らない
+   * - instruments：楽器の分類（主要楽器の名前か「その他」）の配列。空なら絞らない
+   * - match：'any' は選んだ分類のどれかの楽器を弾ける人、'all' は全部の分類の楽器を弾ける人（docs/decisions.md ADR-008）
    * - wantedOnly：アーティスト名で探すとき「やりたい」だけを見る（ニックネームの一致には影響しない）
-   * - sort：'level' は修練度の高い順（楽器を選んでいればその楽器、なければ最も高い楽器）。
+   * - sort：'level' は修練度の高い順（levelFor。楽器を選んでいればその楽器、なければ最も高い楽器）。
    *         'recent' は受け取った順（サーバーが最終確認の新しい順に並べている）
    * 同じ順位の人は、受け取った順のまま。
    */
   function filterBoard(profiles, cond, mainInstruments) {
     var q = textKey(cond.query || '');
+    var picked = cond.instruments || [];
+    var all = cond.match === 'all';
     var hits = [];
     profiles.forEach(function (p, i) {
-      if (cond.instrument && !p.instruments.some(function (x) { return instrumentGroup(x.name, mainInstruments) === cond.instrument; })) return;
+      if (picked.length) {
+        var plays = function (g) { return p.instruments.some(function (x) { return instrumentGroup(x.name, mainInstruments) === g; }); };
+        if (all ? !picked.every(plays) : !picked.some(plays)) return;
+      }
       if (q !== '') {
         var names = cond.wantedOnly ? p.wanted : p.wanted.concat(p.acceptable);
         var match = textKey(p.nickname).indexOf(q) >= 0 || names.some(function (a) { return textKey(a).indexOf(q) >= 0; });
@@ -596,7 +619,7 @@ var BB = (function () {
     });
     if (cond.sort === 'level') {
       var lv = {};
-      hits.forEach(function (i) { lv[i] = levelFor(profiles[i], cond.instrument, mainInstruments); });
+      hits.forEach(function (i) { lv[i] = levelFor(profiles[i], picked, cond.match, mainInstruments); });
       hits.sort(function (a, b) { return lv[b] - lv[a] || a - b; });
     }
     return hits;
@@ -1272,14 +1295,14 @@ var BB = (function () {
 
   /**
    * 掲示板のカード（部員一覧のカード表示と、編集画面のプレビューで使う）。
-   * highlight の分類（例：ギター）の楽器を強調する（部員一覧で楽器を絞り込んでいるとき）。
+   * highlight（分類の配列。例：['ギター']）の楽器を強調する（部員一覧で楽器を絞り込んでいるとき）。
    */
   function renderCard(p, highlight, mainInstruments) {
     var card = el('article', 'card');
     card.appendChild(el('div', 'nick md-typescale-headline-small', p.nickname || '（ニックネーム未入力）'));
     if (p.enrollmentYear !== null) card.appendChild(el('div', 'md-typescale-body-medium muted', p.enrollmentYear + '年度入学'));
     p.instruments.forEach(function (i) {
-      var hit = highlight && BB.instrumentGroup(i.name, mainInstruments) === highlight;
+      var hit = highlight && highlight.indexOf(BB.instrumentGroup(i.name, mainInstruments)) >= 0;
       var row = el('div', 'split md-typescale-body-large' + (hit ? ' hit' : ''));
       row.appendChild(el('span', '', i.name));
       // 修練度は「3 / 5」の形（最大は Lv.5）
@@ -1532,7 +1555,8 @@ var BB = (function () {
     // 自分のニックネームで検索した状態で開く（掲示板に ID は無いので、名前で探す）
     ui.query = ed && ed.profile ? ed.profile.nickname : '';
     $('member-query').value = ui.query;
-    ui.instrument = null;
+    ui.instruments = [];
+    ui.match = 'any';
     ui.wantedOnly = false;
     go({ s: 'board', tab: 'members' }, 'push');
   });
@@ -1561,7 +1585,8 @@ var BB = (function () {
   var boardLoadedAt = 0;
   var BOARD_MAX_AGE_MS = 10 * 60 * 1000;
   function boardOld() { return Date.now() - boardLoadedAt > BOARD_MAX_AGE_MS; }
-  var ui = { tab: 'members', query: '', instrument: null, wantedOnly: false, sort: 'level', layout: 'rows', artistWantedOnly: false };
+  // instruments：絞り込む楽器の分類（主要楽器の順）。match：2つ以上選んだときの扱い（'any' どれか弾ける／'all' 全部弾ける）
+  var ui = { tab: 'members', query: '', instruments: [], match: 'any', wantedOnly: false, sort: 'level', layout: 'rows', artistWantedOnly: false };
 
   function setBoardData(data) {
     boardGen++;
@@ -1655,7 +1680,7 @@ var BB = (function () {
 
   function renderMembers() {
     var d = boardData;
-    var hits = BB.filterBoard(d.profiles, { query: ui.query, instrument: ui.instrument, wantedOnly: ui.wantedOnly, sort: ui.sort }, d.mainInstruments);
+    var hits = BB.filterBoard(d.profiles, { query: ui.query, instruments: ui.instruments, match: ui.match, wantedOnly: ui.wantedOnly, sort: ui.sort }, d.mainInstruments);
     $('member-count').textContent = hits.length + '人';
     renderActiveFilters();
     var rows = $('member-rows');
@@ -1666,7 +1691,7 @@ var BB = (function () {
     cards.hidden = ui.layout !== 'cards' || !hits.length;
     hits.forEach(function (i, k) {
       if (ui.layout === 'cards') {
-        cards.appendChild(renderCard(d.profiles[i], ui.instrument, d.mainInstruments));
+        cards.appendChild(renderCard(d.profiles[i], ui.instruments, d.mainInstruments));
         return;
       }
       if (k) rows.appendChild(el('md-divider', 'li-divider'));
@@ -1704,8 +1729,11 @@ var BB = (function () {
   function renderActiveFilters() {
     var set = $('active-filters');
     set.textContent = '';
-    if (ui.instrument) {
-      set.appendChild(conditionChip(ui.instrument, '楽器の条件（' + ui.instrument + '）を外す', function () { ui.instrument = null; }));
+    if (ui.instruments.length) {
+      var names = ui.instruments.join('・');
+      // 2つ以上なら、窓の切り替えと同じ言い方で「どれか」「全部」を添える（窓を閉じた後も分かるように）
+      var label = ui.instruments.length === 1 ? names : names + '：' + matchLabel(ui.match);
+      set.appendChild(conditionChip(label, '楽器の条件（' + label + '）を外す', function () { ui.instruments = []; ui.match = 'any'; }));
     }
     if (ui.wantedOnly) {
       set.appendChild(conditionChip('「やりたい」のみ', '「やりたい」のみの条件を外す', function () { ui.wantedOnly = false; }));
@@ -1726,6 +1754,28 @@ var BB = (function () {
     return c;
   }
 
+  function matchLabel(match) { return match === 'all' ? '全部弾ける' : 'どれか弾ける'; }
+  /** 窓で選んでいる楽器の分類（主要楽器の順）。 */
+  function pickedInstruments() {
+    return Array.prototype.filter.call($('filter-instruments').children, function (c) { return c.selected; })
+      .map(function (c) { return c.label; });
+  }
+  /**
+   * 楽器を2つ以上選んでいるときだけ「どれか弾ける／全部弾ける」を出し、それぞれ適用した場合の人数を添える。
+   * 人数は、今の検索語と、窓の「やりたい」のみの状態で数える（適用したときと同じ結果になるように）。
+   */
+  function renderMatchChoice() {
+    var picked = pickedInstruments();
+    $('filter-match').hidden = picked.length < 2;
+    if (picked.length < 2) return;
+    var count = function (match) {
+      return BB.filterBoard(boardData.profiles, {
+        query: ui.query, instruments: picked, match: match, wantedOnly: $('filter-wanted-only').selected, sort: 'recent',
+      }, boardData.mainInstruments).length;
+    };
+    $('match-any').label = matchLabel('any') + ' ' + count('any') + '人';
+    $('match-all').label = matchLabel('all') + ' ' + count('all') + '人';
+  }
   function openFilter() {
     if (!boardData) return;
     var set = $('filter-instruments');
@@ -1733,27 +1783,29 @@ var BB = (function () {
     boardData.mainInstruments.concat([BB.OTHER_GROUP]).forEach(function (g) {
       var c = document.createElement('md-filter-chip');
       c.label = g;
-      c.selected = g === ui.instrument;
-      // 楽器は1つだけ選べる（部品が選択を切り替えた後に、他の選択を外す）
-      c.addEventListener('click', function () {
-        if (!c.selected) return;
-        Array.prototype.forEach.call(set.children, function (o) { if (o !== c) o.selected = false; });
-      });
+      c.selected = ui.instruments.indexOf(g) >= 0;
+      // 楽器はいくつでも選べる（部品が選択を切り替えた後に、人数を数え直す）
+      c.addEventListener('click', renderMatchChoice);
       set.appendChild(c);
     });
+    $('match-any').selected = ui.match !== 'all';
+    $('match-all').selected = ui.match === 'all';
     $('filter-wanted-only').selected = ui.wantedOnly;
+    renderMatchChoice();
     $('filter-dialog').show();
   }
   $('open-filter').addEventListener('click', openFilter);
+  $('filter-wanted-only').addEventListener('change', function () { if (boardData) renderMatchChoice(); });
   $('filter-apply').addEventListener('click', function () {
-    var picked = Array.prototype.filter.call($('filter-instruments').children, function (c) { return c.selected; })[0];
-    ui.instrument = picked ? picked.label : null;
+    ui.instruments = pickedInstruments();
+    ui.match = ui.instruments.length >= 2 && $('match-all').selected ? 'all' : 'any';
     ui.wantedOnly = $('filter-wanted-only').selected;
     $('filter-dialog').close();
     renderMembers();
   });
   $('filter-clear').addEventListener('click', function () {
-    ui.instrument = null;
+    ui.instruments = [];
+    ui.match = 'any';
     ui.wantedOnly = false;
     $('filter-dialog').close();
     renderMembers();
