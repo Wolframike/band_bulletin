@@ -16,12 +16,16 @@ function setup() {
   // 認証の処理は auth.test.js で確かめる。ここではセッションを直接作る。
   const login = (sub = SUB_A, email = 'taro@keio.jp') =>
     gas.run(`createSession_(${JSON.stringify({ sub, email, hd: 'keio.jp' })}).token`);
-  const save = (token, input, rev = null) => gas.call('api_saveMyProfile', token, input, rev);
+  /** 今の掲載開始日時（編集画面が api_getMyProfile で受け取る値。Settings には書かない）。 */
+  const currentStart = () => gas.run('listingStartText_(listingStartMs_(readSettings_(getSpreadsheet_()).reset, Date.now()))');
+  // 掲載開始日時を省略すれば、今の値を送る（リセットの後に読み込んだ画面と同じ）
+  const save = (token, input, rev = null, ...start) =>
+    gas.call('api_saveMyProfile', token, input, rev, start.length ? start[0] : currentStart());
   const sheet = (name) => gas.spreadsheet.getSheetByName(name);
   /** シートの見出しと全行（生の値）。 */
   const dump = (name) => sheet(name).getDataRange().getValues();
   const colOf = (name, header) => dump(name)[0].indexOf(header);
-  return { gas, login, save, sheet, dump, colOf };
+  return { gas, login, save, sheet, dump, colOf, currentStart };
 }
 
 const input = (o = {}) =>
@@ -64,9 +68,14 @@ test('未ログインでは取得・保存できず、Spreadsheet を開かな�
 });
 
 test('初回保存で Profiles と Settings を作り、本人の行を1行だけ作る', () => {
-  const { gas, login, save, sheet, dump } = setup();
+  const { gas, login, save, sheet, dump, currentStart } = setup();
   const token = login();
-  assert.deepEqual(plain(gas.call('api_getMyProfile', token).data), { email: 'taro@keio.jp', profile: null, otherArtists: [] });
+  assert.deepEqual(plain(gas.call('api_getMyProfile', token).data), {
+    email: 'taro@keio.jp',
+    profile: null,
+    otherArtists: [],
+    listingStart: currentStart(),
+  });
 
   const res = save(token, input());
   assert.equal(res.ok, true, JSON.stringify(res));
@@ -97,7 +106,12 @@ test('初回保存で Profiles と Settings を作り、本人の行を1行だ�
   assert.ok(gas.spreadsheet.flushCount() >= 1);
 
   const settingKeys = dump('Settings').slice(1).map((r) => r[0]);
-  assert.deepEqual(settingKeys, ['年次リセット', '年次リセット日', '追加リセット日時', 'Lv.1', 'Lv.2', 'Lv.3', 'Lv.4', 'Lv.5']);
+  assert.deepEqual(settingKeys, ['年次リセット', '年次リセット日', '追加リセット日時', '掲載開始日時', 'Lv.1', 'Lv.2', 'Lv.3', 'Lv.4', 'Lv.5']);
+  // 最初の保存で、今の掲載開始日時（直近の年次リセット）を文字列で書く
+  const startRow = dump('Settings').find((r) => r[0] === '掲載開始日時');
+  // 年次リセットが1度も来ていなければ空（2028年4月1日より前。ANNUAL_RESET_FIRST_YEAR_）
+  const cs = currentStart();
+  assert.equal(startRow[1], cs === null ? '' : cs.slice(0, 19).replace('T', ' '));
   // 04-01 が日付に変換されず文字列のまま
   assert.equal(dump('Settings')[2][1], '04-01');
 
@@ -441,11 +455,24 @@ test('見出しが重複していれば CONFIG エラーにし、非公開の値
   assert.equal(err.includes('@keio.jp'), false);
 });
 
-test('Settings の「説明」の見出しが重複していても掲示板は動く', () => {
+test('Settings の「説明」の見出しが重複していても掲示板は動く（保存は CONFIG）', () => {
   const { gas, login, save, sheet, dump } = setup();
-  save(login(), input());
+  // 年次リセットが来た後（掲載開始日時を書く必要がある状態を作るため）
+  gas.clock.advance(Date.parse('2028-05-01T00:00:00+09:00') - gas.clock.now());
+  const token = login();
+  save(token, input());
   sheet('Settings').getRange(1, dump('Settings')[0].length + 1).setValue('説明');
   assert.equal(gas.call('api_getBoard').ok, true);
+  // 掲載開始日時を書く必要があるとき（Settings の値を消した）も、書けないまま掲示板は動く
+  const s = sheet('Settings');
+  const row = dump('Settings').findIndex((r) => r[0] === '掲載開始日時');
+  s.getRange(row + 1, 2).setValue('');
+  const board = gas.call('api_getBoard');
+  assert.equal(board.ok, true);
+  assert.equal(board.data.profiles.length, 1);
+  assert.equal(dump('Settings')[row][1], '');
+  assert.match(gas.logs.map((l) => l[1]).join('\n'), /掲載開始日時 was not written: CONFIG/);
+  assert.equal(save(token, input({ nickname: '更新' }), revOf_(gas, token)).error.code, 'CONFIG');
 });
 
 test('読んでから書くまでに管理者が行を消して位置がずれたら、書かずに BUSY', () => {
@@ -563,15 +590,17 @@ test('#7 Revision のセルが数値でなければ（TRUE など）型変換せ
   assert.equal(res.data.profile.revision, gas.clock.now());
 });
 
-test('#8 Settings の「値」の見出しが重複していても、掲示板と保存は初期値で動く', () => {
+test('#8 Settings の「値」の見出しが重複していれば、掲示板・編集画面・保存を止める（掲載開始日時を読めないため）', () => {
   const { gas, login, save, sheet, dump } = setup();
   const token = login();
   save(token, input());
+  const rev = revOf_(gas, token);
   sheet('Settings').getRange(1, dump('Settings')[0].length + 1).setValue('値');
-  const board = gas.call('api_getBoard');
-  assert.equal(board.ok, true);
-  assert.equal(board.data.levelLabels[2], '普通に弾ける');
-  assert.equal(save(token, input({ nickname: '更新' }), revOf_(gas, token)).ok, true);
+  const before = plain(dump('Settings'));
+  assert.equal(gas.call('api_getBoard').error.code, 'CONFIG');
+  assert.equal(gas.call('api_getMyProfile', token).error.code, 'CONFIG');
+  assert.equal(save(token, input({ nickname: '更新' }), rev, null).error.code, 'CONFIG');
+  assert.deepEqual(plain(dump('Settings')), before);
   assert.match(gas.logs.filter((l) => l[0] === 'error').map((l) => l[1]).join('\n'), /Settings.*duplicated headers: 値/);
 });
 

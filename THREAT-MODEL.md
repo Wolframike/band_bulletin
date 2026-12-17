@@ -17,7 +17,7 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 - P4 運営（管理者）：Spreadsheet と Script Properties を直接編集できる。Trusted for: すべて。ただし Spreadsheet の編集の誤り（見出しの書き換え・列の並べ替え・値の手入力）は起きうるものとして扱う。
 
 ## Assets
-- A1 部員のメールアドレスと Google の `sub`（Profiles の `Email`・`UserId` 列）：公開しない（仕様 11）。漏れると個人の特定につながる。
+- A1 部員のメールアドレスと Google の `sub`（Profiles の `Email`・`UserId` 列、Log の「メールアドレス」列）：公開しない（仕様 11）。漏れると個人の特定につながる。Log には非公開のプロフィールの内容も残る。
 - A2 プロフィールの完全性：本人以外が他人の行を作る・書き換える・消す・非公開にすることができないこと。
 - A3 セッショントークンとログインの一時値（state・nonce・PKCE verifier・binding）：奪えば部員になりすませる。
 - A4 OAuth クライアントシークレット（Script Properties）：漏れると、このアプリになりすましたコード交換ができる。
@@ -67,9 +67,10 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 - sinks: `UrlFetchApp.fetch`（トークンエンドポイント）、`CacheService`（state・セッション）
 
 ### S3 プロフィールの読み書きと掲示板の取得
-- paths: `src/Profile.js`, `src/Board.js`, `src/Store.js`, `src/Settings.js`, `src/Blacklist.js`
+- paths: `src/Profile.js`, `src/Board.js`, `src/Store.js`, `src/Settings.js`, `src/Blacklist.js`, `src/Reset.js`, `src/Log.js`
 - reached by: P1（`api_getBoard`）、P3（`api_getMyProfile`・`api_saveMyProfile`）、P4（Spreadsheet の直接編集）
-- input: `api_saveMyProfile` の `input`（任意の JSON 値）と `expectedRevision`、セッショントークン。P4 が編集したシートの値。
+- input: `api_saveMyProfile` の `input`（任意の JSON 値）・`expectedRevision`・`listingStart`、セッショントークン。P4 が編集したシートの値（Settings は表示されている文字列で読む）。
+- 匿名の P1 の読み取り（`api_getBoard`）でも、リセットが来た後の最初の数回は、Settings の「掲載開始日時」の値を書く。行が無ければ、足りない初期値の行もまとめて足す（`ensureSettings_`。スクリプトロックを最長2秒待つ）。書く値は Settings と時刻だけで決まり、呼び出す人には変えられない。
 - invariants:
   - I10 更新する行は、セッションの `sub` だけで決める。クライアントが送る ID やメールアドレスは使わない。Enforced: `src/Auth.js` `requireSessionUser_`、`src/Profile.js` `findProfileRow_`。
   - I11 入力は型・長さ・個数・制御文字・双方向制御文字を確かめ、許した項目だけを書く。Enforced: `src/Profile.js` `validateProfileInput_`、`cleanText_`、`listOf_`。
@@ -79,6 +80,8 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
   - I15 見出しの重複や必須の見出しの欠けがあれば、推測で読まずに止める（非公開の列を公開の項目として返さないため）。Enforced: `src/Store.js` `readTable_`。
   - I16 管理者の非表示（`HiddenByAdmin`）は本人の保存で解除されない。Enforced: `src/Profile.js` `api_saveMyProfile`。
   - I19 `Blacklist` シートにアドレスがある部員は、本人の設定にかかわらず掲示板と他人の入力候補に出ない。照合は、その部員が最後に保存したときの `Email` で行う（`sub` ではない）。シートの見出しが壊れていれば、読み取り（掲示板・編集画面）も保存も止め、保存で見出しを足して直すことはしない。Enforced: `src/Board.js` `isHiddenByAdmin_`・`listedProfiles_`、`src/Blacklist.js` `readBlacklist_`・`ensureBlacklist_`。
+  - I20 確認日時（`ConfirmedAt`）が掲載開始日時より前のプロフィールは、掲示板と他人の入力候補に出ない。掲載開始日時は、来たリセットと Settings の「掲載開始日時」のうち最も新しいもの（未来の値はその時刻まで使わず、それより前に来たリセットで上書きする）で、進んだら Settings に書く。後でリセットの設定を変えても戻らず、戻るのは P4 が「掲載開始日時」を書き換えたときだけ。リセットをまたいだ古い画面からの公開の保存は止める（`RESET`）。Settings の見出しが壊れていれば、読み取りも保存も止める。Enforced: `src/Reset.js` `listingStartMs_`・`currentListingStart_`・`writeListingStart_`・`isExpired_`、`src/Board.js` `isListed_`、`src/Profile.js` `api_saveMyProfile`、`src/Settings.js` `readSettings_`・`ensureSettings_`。
+  - I21 保存のたびに、`Log` シートに日時・セッションのメールアドレス・操作・内容を1行足す。アプリは `Log` を読まず、どの応答にも含めない。書けなくても保存は止めない（記録は補助）。Enforced: `src/Log.js` `appendProfileLog_`、`src/Profile.js` `api_saveMyProfile`。
 - sinks: `Range.setValues`（Spreadsheet への書き込み）、公開 API の戻り値
 
 ### S4 画面（ブラウザ側）

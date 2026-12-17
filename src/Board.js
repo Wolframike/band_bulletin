@@ -3,14 +3,16 @@
  *
  * 公開する項目は publicProfileView_ で明示的に選ぶ。UserId（sub）とメールアドレスは返さない。
  * 検索・絞り込み・並べ替えはブラウザ側で行う（要件 4.5）。
+ * 掲載開始日時より前に確認されたプロフィールは出さない（年度リセット。Reset.js）。
  */
 function api_getBoard() {
   return apiCall_(() => {
     const ss = getSpreadsheet_();
     const table = readTable_(ss, PROFILES_SHEET_, PROFILE_COLUMNS_, PROFILE_PRIVATE_COLUMNS_);
     const settings = readSettings_(ss);
+    const start = currentListingStart_(ss, settings, Date.now(), false);
     return {
-      profiles: listedProfiles_(table, readBlacklist_(ss)).map(publicProfileView_),
+      profiles: listedProfiles_(table, readBlacklist_(ss), start).map(publicProfileView_),
       levelLabels: settings.levelLabels,
       mainInstruments: MAIN_INSTRUMENTS_.slice(),
     };
@@ -20,8 +22,9 @@ function api_getBoard() {
 /**
  * 掲示板に出すプロフィール（確認日時の新しい順）。table が null なら空。
  * @param {Set<string>} blacklist readBlacklist_ の戻り値
+ * @param {?number} startMs 掲載開始日時（currentListingStart_ の戻り値）
  */
-function listedProfiles_(table, blacklist) {
+function listedProfiles_(table, blacklist, startMs) {
   const seen = new Set();
   const listed = [];
   (table ? table.rows : []).forEach((row) => {
@@ -30,15 +33,21 @@ function listedProfiles_(table, blacklist) {
     // UserId が文字列でない行（管理者の編集で壊れた行）は出さない
     if (p.userId === '' || seen.has(p.userId)) return;
     seen.add(p.userId);
-    if (isListed_(p, blacklist)) listed.push(p);
+    if (isListed_(p, blacklist, startMs)) listed.push(p);
   });
   listed.sort((a, b) => b.confirmedAt - a.confirmedAt);
   return listed;
 }
 
-/** 掲示板に出すか。年度リセットによる掲載期限の判定は Phase 4 で加える。 */
-function isListed_(p, blacklist) {
-  return p.published && !isHiddenByAdmin_(p, blacklist) && p.nickname !== '' && p.confirmedAt !== null;
+/** 掲示板に出すか：公開にしていて、管理者が外しておらず、掲載開始日時以後に確認した。 */
+function isListed_(p, blacklist, startMs) {
+  return (
+    p.published &&
+    !isHiddenByAdmin_(p, blacklist) &&
+    p.nickname !== '' &&
+    p.confirmedAt !== null &&
+    !isExpired_(p, startMs)
+  );
 }
 
 /** 管理者が外したか：その行の HiddenByAdmin か、Blacklist シートにアドレスがあるか。 */

@@ -8,7 +8,8 @@
  * - google.script.history は、ブラウザの履歴（pushState・popstate）で真似る。
  * - 最初は部員一覧の画面。「プロフィール」を押すと、次の状況の編集画面になる。URL の # で状況を選ぶ：
  *   #new（未登録）、#existing（登録済み・既定）、#conflict（保存すると CONFLICT）、
- *   #expired（保存するとログイン切れ）、#hidden（管理者が非表示）、#loggedout（ログイン前）、#empty（掲載が0人）
+ *   #expired（保存するとログイン切れ）、#hidden（管理者が非表示）、#loggedout（ログイン前）、#empty（掲載が0人）、
+ *   #reset（年度リセットで掲載期限切れ）、#stale（画面を開いた後にリセットが来て、最初の保存が RESET）
  * - 入力の検証はサーバーと同じではない（空白の整理と楽器名の表記の統一だけを真似る）。本当の確認は実機で行う。
  */
 const fs = require('node:fs');
@@ -47,6 +48,11 @@ const fake = `<script>
     createdAt: '2026-12-01T10:00:00+09:00', updatedAt: '2026-12-16T21:32:33+09:00', confirmedAt: '2026-12-16T21:32:33+09:00',
     revision: 1797424317216
   };
+  // 掲載開始日時（本物と同じく、これより前に確認したプロフィールは掲示板に出ない）
+  var listingStart = '2026-04-01T00:00:00+09:00';
+  if (scenario === 'reset' && mine) mine.confirmedAt = '2026-03-20T10:00:00+09:00';
+  function expired(p) { return !!(p && p.published && p.confirmedAt && p.confirmedAt < listingStart); }
+  function own(p) { return p ? Object.assign({}, p, { expired: expired(p) }) : null; }
   function iso(ms) { return new Date(ms + 9 * 3600 * 1000).toISOString().replace(/\\.\\d{3}Z$/, '+09:00'); }
   function clean(s) { return String(s).normalize('NFC').trim().replace(/\\s+/g, ' '); }
   function err(code, message) { return { ok: false, error: { code: code, message: message, detail: null } }; }
@@ -54,7 +60,7 @@ const fake = `<script>
     // 本物と同じく、自分のプロフィールも公開中なら掲示板に入る（最終確認の新しい順）
     api_getBoard: function () {
       var list = board.slice();
-      if (mine && mine.published && !mine.hiddenByAdmin && mine.confirmedAt) {
+      if (mine && mine.published && !mine.hiddenByAdmin && mine.confirmedAt && !expired(mine)) {
         list.push({ nickname: mine.nickname, enrollmentYear: mine.enrollmentYear, instruments: mine.instruments, wanted: mine.wanted, acceptable: mine.acceptable, confirmedAt: mine.confirmedAt.slice(0, 10) });
       }
       list.sort(function (a, b) { return a.confirmedAt < b.confirmedAt ? 1 : a.confirmedAt > b.confirmedAt ? -1 : 0; });
@@ -64,9 +70,12 @@ const fake = `<script>
     api_getMyProfile: function () {
       var others = [];
       board.forEach(function (p) { others = others.concat(p.wanted, p.acceptable); });
-      return { ok: true, data: { email: 'taro@keio.jp', profile: mine, otherArtists: others } };
+      return { ok: true, data: { email: 'taro@keio.jp', profile: own(mine), otherArtists: others, listingStart: listingStart } };
     },
-    api_saveMyProfile: function (token, input, rev) {
+    api_saveMyProfile: function (token, input, rev, start) {
+      // #stale：画面を開いた後にリセットが来たことにする（最初の保存のときだけ）
+      if (scenario === 'stale' && listingStart === '2026-04-01T00:00:00+09:00') listingStart = '2026-12-17T00:00:00+09:00';
+      if (input.published && start !== listingStart) return err('RESET', '画面が古いため保存できませんでした。画面を再読み込みしてから、もう一度保存してください。');
       if (scenario === 'conflict') return err('CONFLICT', 'プロフィールが別の画面で更新されています。再読み込みしてから、もう一度編集してください。');
       if (scenario === 'expired') return err('UNAUTHENTICATED', 'ログインの有効期限が切れました。もう一度ログインしてください。');
       if ((mine ? mine.revision : null) !== rev) return err('CONFLICT', 'プロフィールが別の画面で更新されています。再読み込みしてから、もう一度編集してください。');
@@ -80,7 +89,7 @@ const fake = `<script>
         confirmedAt: input.published ? iso(now) : (mine ? mine.confirmedAt : null),
         revision: mine ? mine.revision + 1 : now
       };
-      return { ok: true, data: { email: 'taro@keio.jp', profile: mine } };
+      return { ok: true, data: { email: 'taro@keio.jp', profile: own(mine) } };
     },
     api_logout: function () { return { ok: true, data: null }; },
     api_beginLogin: function () { return err('CONFIG', 'プレビューではログインできません。'); }

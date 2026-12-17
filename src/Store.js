@@ -22,14 +22,16 @@ function cellValue_(v) {
  * - データの行があるのに、required に挙げた見出しが無い（例：Nickname の見出しを Email の見出しの上に貼り付けた）。
  * @param {string[]} columns このシートで使う見出し
  * @param {string[]=} required データの行があるときに必ず要る見出し
+ * @param {boolean=} displayed true なら、値ではなく画面に表示されている文字列で読む（Range.getDisplayValues）
  * @return {{sheet:Object, header:string[], col:Object<string,number>, rows:Array<Array>, width:number, usedWidth:number}|null}
  *   header は1行目（width 列分）。col は見出し名 → 0始まりの列番号。rows は2行目以降（rows[i] はシートの i+2 行目）。
  *   width は見出しのある最後の列まで、usedWidth は値のある最後の列までの列数。
  */
-function readTable_(ss, name, columns, required) {
+function readTable_(ss, name, columns, required, displayed) {
   const sheet = ss.getSheetByName(name);
   if (!sheet) return null;
-  const values = sheet.getDataRange().getValues();
+  const range = sheet.getDataRange();
+  const values = displayed ? range.getDisplayValues() : range.getValues();
   const header = (values[0] || []).map((h) => String(h).trim());
   let width = header.length;
   while (width > 0 && header[width - 1] === '') width--;

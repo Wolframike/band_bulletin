@@ -6,6 +6,7 @@
  * - 入力はサーバー側で検証・正規化し、決まった項目だけを保存する（validateProfileInput_）。
  * - 保存はロックの中で、UserId（sub）の行を更新し、無ければ追加する（Upsert）。
  * - Revision で、古い画面からの上書きを防ぐ（楽観的排他制御）。
+ * - 掲載開始日時で、年度リセットをまたいだ古い画面からの再掲載を防ぐ（Reset.js、仕様書 §8.5）。
  * データの形は docs/decisions.md ADR-005。
  */
 
@@ -32,24 +33,33 @@ const PROFILE_COLUMNS_ = [
  */
 const PROFILE_PRIVATE_COLUMNS_ = ['UserId', 'Email'];
 
-/** 自分のプロフィールを取得する（認証必須）。未登録なら profile は null。 */
+/**
+ * 自分のプロフィールを取得する（認証必須）。未登録なら profile は null。
+ * listingStart（今の掲載開始日時）は、保存のときにそのまま送り返してもらう（api_saveMyProfile）。
+ */
 function api_getMyProfile(token) {
   return apiCall_(() => {
     const user = requireSessionUser_(token);
     const ss = getSpreadsheet_();
     const table = readTable_(ss, PROFILES_SHEET_, PROFILE_COLUMNS_, PROFILE_PRIVATE_COLUMNS_);
     const blacklist = readBlacklist_(ss);
+    const start = currentListingStart_(ss, readSettings_(ss), Date.now(), false);
     const found = table ? findProfileRow_(table, user.sub) : null;
     // アーティスト名の入力候補：掲示板に出ている他の部員の名前（掲示板で公開済みの値だけ）。
     // 本人の分を含めると、消した名前が候補として残るため除く。
     const otherArtists = [];
-    listedProfiles_(table, blacklist).forEach((p) => {
+    listedProfiles_(table, blacklist, start).forEach((p) => {
       if (p.userId !== user.sub) otherArtists.push(...p.wanted, ...p.acceptable);
     });
     const profile = found
-      ? ownProfileView_(Object.assign({}, found.profile, { hiddenByAdmin: isHiddenByAdmin_(found.profile, blacklist) }))
+      ? ownProfileView_(
+          Object.assign({}, found.profile, {
+            hiddenByAdmin: isHiddenByAdmin_(found.profile, blacklist),
+            expired: isExpired_(found.profile, start),
+          })
+        )
       : null;
-    return { email: user.email, profile, otherArtists };
+    return { email: user.email, profile, otherArtists, listingStart: listingStartText_(start) };
   });
 }
 
@@ -58,8 +68,11 @@ function api_getMyProfile(token) {
  * @param {string} token セッショントークン
  * @param {Object} input 画面の入力（validateProfileInput_ 参照）
  * @param {?number} expectedRevision 画面に読み込んだときの Revision。未登録の状態から作るときは null
+ * @param {?string} listingStart 画面に読み込んだときの掲載開始日時（api_getMyProfile の listingStart）。
+ *   公開で保存するとき、今の掲載開始日時と違えば RESET（リセットの前に開いた画面から、期限切れの表示を
+ *   見ないまま再掲載しないため。仕様書 §8.5）。非公開で保存するときは確かめない（掲示板に載らないため）。
  */
-function api_saveMyProfile(token, input, expectedRevision) {
+function api_saveMyProfile(token, input, expectedRevision, listingStart) {
   return apiCall_(() => {
     const user = requireSessionUser_(token);
     if (!rateLimitAllow_('save:' + user.sub, SAVE_RATE_LIMIT_, SAVE_RATE_WINDOW_SEC_)) {
@@ -76,6 +89,10 @@ function api_saveMyProfile(token, input, expectedRevision) {
       ensureSettings_(ss);
       ensureBlacklist_(ss);
       const blacklist = readBlacklist_(ss);
+      // 掲載開始日時と確認日時は同じ時刻で決める。別々に読むと、その間にリセットの時刻が来たとき、
+      // 古い画面の確認をすり抜けて確認日時だけがリセット後になる（Sol の独自チェック 2026-12-17）
+      const now = Date.now();
+      const start = currentListingStart_(ss, readSettings_(ss), now, true);
       const found = findProfileRow_(table, user.sub);
       const currentRevision = found ? found.profile.revision : null;
       if (currentRevision !== expectedRevision) {
@@ -83,6 +100,10 @@ function api_saveMyProfile(token, input, expectedRevision) {
           'CONFLICT',
           'プロフィールが別の画面で更新されています。再読み込みしてから、もう一度編集してください。'
         );
+      }
+      if (value.published && listingStart !== listingStartText_(start)) {
+        // 新しい画面は自分で表示を新しくする。この文は、更新前の古い画面に向けたもの
+        throw new AppError_('RESET', '画面が古いため保存できませんでした。画面を再読み込みしてから、もう一度保存してください。');
       }
 
       // 読んでから書くまでの間に、管理者が Spreadsheet で行を消したり列を動かしたりすると、位置がずれる。
@@ -95,7 +116,6 @@ function api_saveMyProfile(token, input, expectedRevision) {
         throw new AppError_('BUSY', 'データベースが更新中です。少し待ってから再度お試しください。');
       }
 
-      const now = Date.now();
       const nowIso = toJstIso_(now);
       // 新しい行の Revision は作成時刻（ミリ秒）から始める。管理者が行を消した後に作り直しても、
       // 消す前の画面が持っている Revision と一致しないようにするため。
@@ -119,6 +139,7 @@ function api_saveMyProfile(token, input, expectedRevision) {
         record.HiddenByAdmin = false;
       }
       writeCells_(table, found ? found.rowNumber : table.sheet.getLastRow() + 1, record);
+      appendProfileLog_(ss, user.email, found ? found.profile : null, value, found ? isExpired_(found.profile, start) : false, now);
       // ロックを外す前に書き込みを確定させる（Lock クラスの公式リファレンスの注意）
       SpreadsheetApp.flush();
 
@@ -138,6 +159,8 @@ function api_saveMyProfile(token, input, expectedRevision) {
           updatedAt: now,
           confirmedAt: value.published ? now : prev ? prev.confirmedAt : null,
           revision: revision,
+          // 公開で保存すれば確認日時は今。非公開なら掲示板に出ないので、期限切れとは言わない
+          expired: false,
         }),
       };
     });
@@ -224,6 +247,8 @@ function ownProfileView_(p) {
     acceptable: p.acceptable,
     published: p.published,
     hiddenByAdmin: p.hiddenByAdmin,
+    // 公開にしているが、確認日時が掲載開始日時より前で掲示板に出ない（年度リセット）
+    expired: p.expired === true,
     createdAt: p.createdAt === null ? null : toJstIso_(p.createdAt),
     updatedAt: p.updatedAt === null ? null : toJstIso_(p.updatedAt),
     confirmedAt: p.confirmedAt === null ? null : toJstIso_(p.confirmedAt),

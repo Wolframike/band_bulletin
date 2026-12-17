@@ -858,6 +858,7 @@ var BB = (function () {
   // 準備の応答を待つ間にその有効期間が切れたり、ブラウザが許さなかったりすることがある。
   // そのときは準備済みのリンクを表示し、押してもらう（docs/decisions.md ADR-001）。
   function showLoginStart(message, cls) {
+    if (currentSession || ed) clearEditor();
     currentSession = null;
     ed = null;
     showView('login-view');
@@ -869,6 +870,16 @@ var BB = (function () {
     start.hidden = !store;
     if (!store) return setMsg('login-status', NO_STORAGE_MESSAGE, 'ng');
     setMsg('login-status', message || '', cls);
+  }
+
+  // ログアウトやログイン切れでは、画面を隠すだけでなく、編集画面に書いたメールアドレスとプロフィールを消す。
+  // 消さないと、同じタブを次に使う人が開発者ツールで読める（セキュリティ監査 2026-12-17、F-b991db5f34）。
+  // 次に編集画面を開くときは、renderEditor がすべて書き直す。
+  function clearEditor() {
+    ['account-email', 'publish-state', 'restored-note', 'enrollment-year', 'instrument-list', 'wanted-list',
+      'acceptable-list', 'artist-suggest', 'preview'].forEach(function (id) { $(id).textContent = ''; });
+    ['nickname', 'other-instrument', 'artist-input'].forEach(function (id) { $(id).value = ''; });
+    ['save-status', 'instrument-msg', 'artist-msg', 'account-msg'].forEach(function (id) { setMsg(id, ''); });
   }
 
   function showNavigationFallback() {
@@ -992,6 +1003,8 @@ var BB = (function () {
         profile: profile,
         draft: BB.draftFromProfile(profile),
         baseRevision: profile ? profile.revision : null,
+        // 保存のときに送り返す。リセットをまたいだ古い画面からの再掲載を防ぐ（サーバーが RESET を返す）
+        listingStart: mine.data.listingStart,
         levelLabels: board.data.levelLabels,
         mainInstruments: board.data.mainInstruments,
         artistIndex: BB.indexArtistNames(mine.data.otherArtists),
@@ -1031,7 +1044,7 @@ var BB = (function () {
     // 保存できなかったときの Revision のまま送る（その後に別の画面で更新されていれば CONFLICT になる）
     ed.baseRevision = Number.isInteger(saved.baseRevision) ? saved.baseRevision : null;
     var note = $('restored-note');
-    note.textContent = 'ログインし直す前に編集していた内容を戻しました。内容を確かめて「保存する」を押してください。';
+    note.textContent = 'ログインし直す前に編集していた内容を戻しました。内容を確かめて「' + saveLabel() + '」を押してください。';
     note.hidden = false;
   }
 
@@ -1050,6 +1063,16 @@ var BB = (function () {
     renderSuggest();
     $('published').selected = ed.draft.published;
     renderPreview();
+    renderSaveLabel();
+  }
+
+  /** 保存ボタンの文言。掲載期限が切れていて、公開で保存すると再掲載になるときは、そう書く（仕様書 §12.3）。 */
+  function saveLabel() {
+    var p = ed && ed.profile;
+    return p && p.published && p.expired && !p.hiddenByAdmin && ed.draft.published ? '内容を確認して再掲載する' : '保存する';
+  }
+  function renderSaveLabel() {
+    if (ed && !ed.saving) $('save').textContent = saveLabel();
   }
 
   /** 保存済みの状態（掲示板に載っているか）。編集中の内容ではなく、サーバーの状態を表す。 */
@@ -1061,6 +1084,11 @@ var BB = (function () {
       box.className = 'banner';
     } else if (p.hiddenByAdmin) {
       box.textContent = 'このプロフィールは、管理者の判断で掲示板に表示されていません。詳しくは運営に問い合わせてください。';
+      box.className = 'banner warn';
+    } else if (p.published && p.expired) {
+      // 年度リセット・追加リセットで掲載期限が切れた（仕様書 §8.3・§12.3）
+      box.textContent = '掲載期限が切れたため、掲示板に表示されていません（' + BB.formatDate(ed.listingStart) +
+        ' に掲示板がリセットされました）。内容を確認して「内容を確認して再掲載する」を押すと、また掲載されます。';
       box.className = 'banner warn';
     } else if (p.published) {
       box.textContent = '掲示板に掲載中です（最終確認：' + BB.formatDate(p.confirmedAt) + '）。';
@@ -1286,6 +1314,7 @@ var BB = (function () {
 
   function afterChange() {
     renderPreview();
+    renderSaveLabel();
     updateDirty();
   }
 
@@ -1343,7 +1372,7 @@ var BB = (function () {
     ed.saving = on;
     var b = $('save');
     b.disabled = on;
-    b.textContent = on ? '保存中…' : '保存する';
+    b.textContent = on ? '保存中…' : saveLabel();
   }
 
   function save() {
@@ -1364,21 +1393,35 @@ var BB = (function () {
     setSaving(true);
     setMsg('save-status', '保存しています…');
     var sent = BB.toSaveInput(ed.draft);
+    var sentKey = BB.draftKey(ed.draft);
+    // 応答を待つ間にログアウトなどで編集画面が変わったら、応答を使わない（Sol の独自チェック 2026-12-17）
+    var editor = ed;
     var token = currentSession ? currentSession.token : '';
-    call('api_saveMyProfile', token, sent, ed.baseRevision).then(function (res) {
+    call('api_saveMyProfile', token, sent, ed.baseRevision, ed.listingStart).then(function (res) {
+      if (ed !== editor) { $('save').disabled = false; return; }
       setSaving(false);
       if (res.ok) {
-        // サーバーが整えた値（空白の整理・楽器名の表記など）で画面を作り直す
         ed.profile = res.data.profile;
-        ed.draft = BB.draftFromProfile(ed.profile);
         ed.baseRevision = ed.profile.revision;
-        ed.savedKey = BB.draftKey(ed.draft);
+        var saved = BB.draftFromProfile(ed.profile);
+        ed.savedKey = BB.draftKey(saved);
         $('restored-note').hidden = true;
+        var listed = ed.profile.published && !ed.profile.hiddenByAdmin;
+        $('view-on-board').hidden = !listed;
+        // 保存を待つ間に入力が続いていれば、その入力を残す（保存した内容で上書きしない。Sol の独自チェック 2026-12-17）
+        if (BB.draftKey(ed.draft) !== sentKey) {
+          renderPublishState();
+          renderSaveLabel();
+          setMsg('save-status', '保存しました（' + timeText() + '）。その後の変更は、まだ保存していません。', 'ok');
+          dirtyShown = true;
+          boardStale = true;
+          return;
+        }
+        // サーバーが整えた値（空白の整理・楽器名の表記など）で画面を作り直す
+        ed.draft = saved;
         renderEditor();
         dirtyShown = false;
-        var listed = ed.profile.published && !ed.profile.hiddenByAdmin;
         setMsg('save-status', '保存しました（' + timeText() + '）。' + (listed ? '掲示板に反映されています。' : ''), 'ok');
-        $('view-on-board').hidden = !listed;
         // 次に部員一覧を開くときは取り直す
         boardStale = true;
         return;
@@ -1390,14 +1433,43 @@ var BB = (function () {
           '編集中の内容はこのタブに一時保存してあり、ログインすると元に戻ります。');
         return;
       }
+      if (code === 'RESET') return refreshAfterReset(res.error.message);
       setMsg('save-status', res.error.message, 'ng');
       if (code === 'CONFLICT') $('reload-latest').hidden = false;
     }, function (err) {
+      if (ed !== editor) { $('save').disabled = false; return; }
       setSaving(false);
       setMsg('save-status', errText(err) + '（保存できていない可能性があります）', 'ng');
     });
   }
   $('save').addEventListener('click', save);
+
+  /**
+   * 画面を開いた後に掲示板がリセットされ、保存できなかった（RESET）。編集中の内容は残したまま、
+   * 掲載の状態（期限切れの表示）と掲載開始日時だけを新しくし、もう一度押してもらう（仕様書 §8.5）。
+   * Revision は読み込んだときのままにする（別の画面で更新されていれば、次の保存で CONFLICT になる）。
+   */
+  function refreshAfterReset(fallbackMessage) {
+    var session = currentSession;
+    setMsg('save-status', '保存していません。掲載の状態を確かめています…', 'ng');
+    call('api_getMyProfile', session ? session.token : '').then(function (mine) {
+      if (currentSession !== session || !ed) return;
+      if (handleUnauthenticated(mine)) return;
+      if (!mine.ok) return setMsg('save-status', fallbackMessage, 'ng');
+      ed.profile = mine.data.profile;
+      ed.listingStart = mine.data.listingStart;
+      ed.artistIndex = BB.indexArtistNames(mine.data.otherArtists);
+      renderPublishState();
+      renderSaveLabel();
+      renderSuggest();
+      boardStale = true;
+      // 詳しい説明は上の表示（期限切れの案内）にある。下の帯は狭いので短くする
+      setMsg('save-status', '保存していません。掲載期間が変わりました。上の表示を確かめて、もう一度押してください。', 'ng');
+    }, function () {
+      if (currentSession !== session) return;
+      setMsg('save-status', fallbackMessage, 'ng');
+    });
+  }
   $('reload-latest').addEventListener('click', function () { loadEditor(); });
 
   // --- ログアウト ---------------------------------------------------------
@@ -1485,6 +1557,10 @@ var BB = (function () {
   var boardGen = 0;
   // 保存した後など、次に開くときに取り直すべきか
   var boardStale = false;
+  // 取得した時刻。開いたままの画面に古い掲載（リセット前の一覧など）が残らないよう、古ければ取り直す（仕様書 §8.5）
+  var boardLoadedAt = 0;
+  var BOARD_MAX_AGE_MS = 10 * 60 * 1000;
+  function boardOld() { return Date.now() - boardLoadedAt > BOARD_MAX_AGE_MS; }
   var ui = { tab: 'members', query: '', instrument: null, wantedOnly: false, sort: 'level', layout: 'rows', artistWantedOnly: false };
 
   function setBoardData(data) {
@@ -1497,6 +1573,7 @@ var BB = (function () {
       gen: boardGen
     };
     boardStale = false;
+    boardLoadedAt = Date.now();
   }
 
   function openBoard(tab, artist) {
@@ -1504,9 +1581,14 @@ var BB = (function () {
     if (typeof artist === 'string') $('artist-query').value = artist;
     $('board-tabs').activeTabIndex = ui.tab === 'artists' ? 1 : 0;
     showScreen('board-view', true);
-    if (!boardData || boardStale) return loadBoard();
+    if (!boardData || boardStale || boardOld()) return loadBoard();
     renderBoard();
   }
+  // 別のアプリやタブから戻ってきたとき、一覧を見ていて取得から時間が経っていれば取り直す。
+  // visibilitychange は iframe の中の文書にも届く（WHATWG HTML「Page visibility」）
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && currentScreen === 'board-view' && boardData && boardOld()) loadBoard();
+  });
 
   var boardRequest = 0;
   function loadBoard() {
@@ -1565,8 +1647,10 @@ var BB = (function () {
   function wishBadge(listName) {
     return el('span', 'wish md-typescale-label-medium ' + listName, listName === 'wanted' ? 'やりたい' : '興味あり');
   }
-  function openDetailFor(i) {
-    go({ s: 'detail', i: i, nick: boardData.profiles[i].nickname, gen: boardData.gen }, 'push');
+  // 一覧を描いたときの取得の回（gen）とニックネームで指す。描いた後に掲示板の情報が新しくなっていれば、
+  // openDetail が別の人を開かずに一覧へ戻す（Sol の独自チェック 2026-12-17）
+  function openDetailFor(i, gen, nick) {
+    go({ s: 'detail', i: i, nick: nick, gen: gen }, 'push');
   }
 
   function renderMembers() {
@@ -1611,7 +1695,8 @@ var BB = (function () {
       item.appendChild(line);
     }
     item.appendChild(chevron());
-    item.addEventListener('click', function () { openDetailFor(i); });
+    var gen = boardData.gen;
+    item.addEventListener('click', function () { openDetailFor(i, gen, p.nickname); });
     return item;
   }
 
@@ -1736,7 +1821,8 @@ var BB = (function () {
     if (row.level !== null) end.appendChild(el('span', '', BB.levelText(row.level)));
     end.appendChild(wishBadge(row.wish));
     item.appendChild(end);
-    item.addEventListener('click', function () { openDetailFor(row.index); });
+    var gen = boardData.gen;
+    item.addEventListener('click', function () { openDetailFor(row.index, gen, row.nickname); });
     return item;
   }
   function chooseArtist(name) {

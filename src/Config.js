@@ -52,6 +52,13 @@ const LOGIN_RATE_WINDOW_SEC_ = 10 * 60;
 const LOCK_TIMEOUT_MS_ = 10000;
 
 /**
+ * 年次リセットを始める年。これより前の年の年次リセットは行わない（src/Reset.js）。
+ * 公開が2026年12月なので、2027年4月1日は行わず、2028年4月1日から毎年行う（運営の判断、2026-12-17。docs/decisions.md ADR-011）。
+ * 追加リセットには関係しない。
+ */
+const ANNUAL_RESET_FIRST_YEAR_ = 2028;
+
+/**
  * プロフィールの入力の上限（サーバー側で検証する。docs/decisions.md ADR-005）。
  * 文字数は Unicode のコードポイント単位で数える。
  */

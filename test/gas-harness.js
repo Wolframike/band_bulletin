@@ -67,6 +67,21 @@ function createSpreadsheet() {
     return v;
   };
   const read = (c) => (c && typeof c === 'object' && 'formula' in c ? '#FORMULA:' + c.formula : c === undefined ? '' : c);
+  /**
+   * getDisplayValues の表示。日時は、日本語の Spreadsheet の既定の表示（例：2027/01/15 0:00:00）を真似て、
+   * 日本時間で表示する（実機の表示形式は、書式・言語の設定で変わる。テストでは表示の文字列を直接置いてもよい）。
+   */
+  const display = (c) => {
+    const v = read(c);
+    if (v instanceof Date) {
+      const j = new Date(v.getTime() + 9 * 3600 * 1000);
+      const p2 = (n) => String(n).padStart(2, '0');
+      return j.getUTCFullYear() + '/' + p2(j.getUTCMonth() + 1) + '/' + p2(j.getUTCDate()) + ' ' +
+        j.getUTCHours() + ':' + p2(j.getUTCMinutes()) + ':' + p2(j.getUTCSeconds());
+    }
+    if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+    return String(v);
+  };
 
   function makeSheet(name) {
     const cells = []; // cells[row][col]（0始まり）
@@ -84,6 +99,7 @@ function createSpreadsheet() {
       if (r < 1 || c < 1 || nr < 1 || nc < 1) throw new Error('Invalid range');
       return {
         getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => read((cells[r - 1 + i] || [])[c - 1 + j]))),
+        getDisplayValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => display((cells[r - 1 + i] || [])[c - 1 + j]))),
         setValues: (vals) => {
           if (vals.length !== nr || vals.some((row) => row.length !== nc)) throw new Error('The number of rows or columns in the data does not match the range');
           vals.forEach((row, i) => row.forEach((v, j) => {
