@@ -351,9 +351,17 @@ function cleanText_(v, label, maxLen, bad) {
 }
 
 /**
- * 重複判定・検索用のキー：互換分解の正規化（NFKC）と英字の小文字化。
+ * 重複判定・検索用のキー：互換分解の正規化（NFKC）と英字の小文字化のあと、読まない文字を除く。
+ * - 除くもの：空白、句読点（Unicode の一般カテゴリ P：. 、 。 ・ - 〜 ' ! ? 括弧など）、~（全角の ～ は NFKC で ~ になる）。
+ * - 残すもの：& # % @（読む記号）。長音の ー は文字（Lm）なので残る。★ ♪ ° などの記号（So）も残す。
+ *   別のバンドを1つにまとめる方が、同じバンドを2つに分けるより重いため（例：℃-ute は NFKC で °C-ute になり、° を除くと Cute と同じになる）。
+ * - 除くと何も残らないとき（「!!!」など）は、除く前の形を使う。
  * NFKC は表示を変えることがある（UAX #15）ので、保存・表示には使わず、比較にだけ使う。
  */
+const SILENT_CHARS_ = /[\s\p{P}~]/gu;
+const SPOKEN_MARKS_ = '&#%@';
 function textKey_(s) {
-  return String(s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const base = String(s).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const key = base.replace(SILENT_CHARS_, (c) => (SPOKEN_MARKS_.indexOf(c) >= 0 ? c : ''));
+  return key || base;
 }

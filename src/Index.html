@@ -238,6 +238,7 @@
         <md-icon slot="leading-icon">search</md-icon>
       </md-outlined-text-field>
       <md-chip-set id="artist-choices" aria-label="バンドの候補（押すと選べます）"></md-chip-set>
+      <div><md-text-button id="artist-choices-more" aria-haspopup="dialog" hidden></md-text-button></div>
       <label class="switch-row">
         <span>「やりたい」のみ</span>
         <md-switch id="artist-wanted-only"></md-switch>
@@ -268,6 +269,17 @@
     <div slot="actions">
       <md-text-button id="filter-clear">条件を消す</md-text-button>
       <md-filled-button id="filter-apply">適用</md-filled-button>
+    </div>
+  </md-dialog>
+
+  <!-- バンド別：候補をすべて出す窓。部員が多いと数百件になるので、画面には出さず窓に出す（運営の指示、2026-12-18。ADR-008） -->
+  <md-dialog id="artist-all-dialog">
+    <div slot="headline" id="artist-all-title">バンドの候補</div>
+    <div slot="content">
+      <md-chip-set id="artist-all-choices" aria-label="バンドの候補（押すと選べます）"></md-chip-set>
+    </div>
+    <div slot="actions">
+      <md-text-button id="artist-all-close">閉じる</md-text-button>
     </div>
   </md-dialog>
 </div>
@@ -427,8 +439,18 @@ var BB = (function () {
   /** 表示用に整える（Profile.js の cleanText_ と同じ）：NFC、前後の空白を除去、空白の連続を1つに。 */
   function cleanText(v) { return String(v).normalize('NFC').trim().replace(/\s+/g, ' '); }
   function hasForbidden(v) { return FORBIDDEN_CHARS.test(String(v).normalize('NFC').trim()); }
-  /** 比較用のキー（Profile.js の textKey_ と同じ）：NFKC と英字の小文字化。表示には使わない。 */
-  function textKey(v) { return String(v).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  /**
+   * 比較用のキー（Profile.js の textKey_ と同じ）。表示には使わない。
+   * NFKC と英字の小文字化のあと、読まない文字（空白、句読点・ハイフン・括弧、~）を除く。
+   * 読む記号（& # % @）と ★ ♪ ° などの記号は残す（別のバンドを1つにまとめないため）。除くと何も残らないときは、除く前の形を使う。
+   */
+  var SILENT_CHARS = /[\s\p{P}~]/gu;
+  var SPOKEN_MARKS = '&#%@';
+  function textKey(v) {
+    var base = String(v).normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+    var key = base.replace(SILENT_CHARS, function (c) { return SPOKEN_MARKS.indexOf(c) >= 0 ? c : ''; });
+    return key || base;
+  }
 
   function fail(message) { return { ok: false, message: message }; }
   function strings(a) { return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : []; }
@@ -1674,6 +1696,7 @@ var BB = (function () {
   function showScreen(id, keepScroll) {
     if (currentScreen) scrollMemo[currentScreen] = window.scrollY;
     if ($('filter-dialog').open) $('filter-dialog').close();
+    if ($('artist-all-dialog').open) $('artist-all-dialog').close();
     SCREENS.forEach(function (s) { $(s).hidden = s !== id; });
     currentScreen = id;
     window.scrollTo(0, keepScroll ? (scrollMemo[id] || 0) : 0);
@@ -1982,7 +2005,13 @@ var BB = (function () {
     var q = $('artist-query').value;
     var key = BB.textKey(q);
     var exact = key ? d.artistIndex.filter(function (e) { return e.key === key; })[0] : null;
-    var choices = exact ? [] : BB.suggest(d.artistIndex, q, [], SUGGEST_LIMIT);
+    // 候補は、掲示板に出ている全員の「やりたい」「興味あり」のバンド（表記の違いはまとめる）。
+    // 画面には SUGGEST_LIMIT 件まで出し、それより多ければ「候補をすべて表示」で窓に全部出す（運営の指示、2026-12-18）
+    var matches = exact ? [] : BB.suggest(d.artistIndex, q, [], Infinity);
+    var choices = matches.slice(0, SUGGEST_LIMIT);
+    var more = $('artist-choices-more');
+    more.hidden = matches.length <= SUGGEST_LIMIT;
+    more.textContent = '候補をすべて表示（' + matches.length + '件）';
     var set = $('artist-choices');
     set.textContent = '';
     choices.forEach(function (name) {
@@ -2033,6 +2062,22 @@ var BB = (function () {
     go({ s: 'board', tab: 'artists', artist: name }, 'replace');
   }
   $('artist-query').addEventListener('input', function () { if (boardData) renderArtistPane(); });
+  // 候補をすべて表示：入力に合う候補を全部、窓に出す。押すと窓を閉じて、そのバンドを選ぶ
+  $('artist-choices-more').addEventListener('click', function () {
+    if (!boardData) return;
+    var names = BB.suggest(boardData.artistIndex, $('artist-query').value, [], Infinity);
+    $('artist-all-title').textContent = 'バンドの候補（' + names.length + '件）';
+    var set = $('artist-all-choices');
+    set.textContent = '';
+    names.forEach(function (name) {
+      set.appendChild(mdChip('md-suggestion-chip', name, function () {
+        $('artist-all-dialog').close();
+        chooseArtist(name);
+      }));
+    });
+    $('artist-all-dialog').show();
+  });
+  $('artist-all-close').addEventListener('click', function () { $('artist-all-dialog').close(); });
   onEnter('artist-query', function () { $('artist-query').blur(); });
   $('artist-wanted-only').addEventListener('change', function () {
     ui.artistWantedOnly = $('artist-wanted-only').selected;

@@ -70,6 +70,7 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 - paths: `src/Profile.js`, `src/Board.js`, `src/Store.js`, `src/Settings.js`, `src/Blacklist.js`, `src/Reset.js`, `src/Log.js`
 - reached by: P1（`api_getBoard`）、P3（`api_getMyProfile`・`api_saveMyProfile`）、P4（Spreadsheet の直接編集）
 - input: `api_saveMyProfile` の `input`（任意の JSON 値）・`expectedRevision`・`listingStart`、セッショントークン。P4 が編集したシートの値（Settings は表示されている文字列で読む）。掲示板の読み取り（`readBoard_`）は、3枚を Sheets API の1回の呼び出し（`batchReadValues_`）で読み、失敗したら SpreadsheetApp で読む（ADR-013）。匿名の P1 がページを開くたびに、運営アカウントの Sheets API の読み取り枠（毎分60回）を1回使う。枠を使い切っても、SpreadsheetApp で読むので遅くなるだけで、掲示板は止まらない。Sheets API で読んだ表にはシートが付かない（`sheet: null`）ので、この経路からは書けない。拡張サービスを有効にしても、`oauthScopes` は明示したまま変わらず、権限は増えない。
+- 重複の判定と主要楽器の表記へのそろえ方は、比較用のキー（`textKey_`）で行う。キーは NFKC・小文字化のあと、空白・句読点（Unicode の P。`& # % @` は残す）・`~` を除く（2026-12-18 から。ADR-005）。キーは比較にだけ使い、保存・表示・行の選択・権限の判断には使わない。キーが粗くなった分、本人の一覧の中で重複とみなされる名前が増える（本人の入力が止まるだけで、他人のデータには影響しない）。
 - 匿名の P1 の読み取り（`api_getBoard`）でも、リセットが来た後の最初の数回は、Settings の「掲載開始日時」の値を書く。行が無ければ、足りない初期値の行もまとめて足す（`ensureSettings_`。スクリプトロックを最長2秒待つ）。書く値は Settings と時刻だけで決まり、呼び出す人には変えられない。
 - invariants:
   - I10 更新する行は、セッションの `sub` だけで決める。クライアントが送る ID やメールアドレスは使わない。Enforced: `src/Auth.js` `requireSessionUser_`、`src/Profile.js` `findProfileRow_`。
@@ -88,6 +89,7 @@ Google Apps Script（V8）の Web アプリ1つで、サークル運営用の一
 - paths: `src/Index.html`
 - reached by: P1, P2, P3（他の部員が保存した値が、閲覧者の画面に出る）
 - input: `api_getBoard` が返す他人の文字列、URL の `state`・`code`、`google.script.history` の状態、sessionStorage の値
+- バンド別の「候補をすべて表示」の窓（`#artist-all-dialog`）は、公開の掲示板のデータにある、入力に合うバンド名を全部 `md-suggestion-chip` で出す。名前は部品の `label` プロパティで渡し、HTML としては入れない（I17）。画面側の比較用のキー（`textKey`）はサーバーと同じ規則で、表示には使わない。
 - invariants:
   - I17 利用者の文字列は `textContent` や部品のプロパティで入れ、HTML として解釈させない（`innerHTML` などを使わない）。Enforced: `src/Index.html` 全体（`test/client.test.js` が `innerHTML` などの不使用を確かめる）。
   - I18 セッショントークンと編集中の下書きはタブ単位の sessionStorage に置き、localStorage には置かない。Enforced: `src/Index.html` `SESSION_KEY`、`DRAFT_KEY`。

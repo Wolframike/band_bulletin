@@ -35,12 +35,15 @@ const fake = `<script>
     { nickname: 'はなこ', enrollmentYear: 2024, instruments: [{ name: 'ボーカル', level: 4 }], wanted: ['ヨルシカ', 'YOASOBI', '東京事変'], acceptable: ['King Gnu'], confirmedAt: '2026-12-10' },
     { nickname: 'じろう', enrollmentYear: 2025, instruments: [{ name: 'ドラム', level: 3 }], wanted: ['king gnu', 'Official髭男dism'], acceptable: ['ヨルシカ'], confirmedAt: '2026-12-12' },
     { nickname: 'さぶ', enrollmentYear: 2023, instruments: [{ name: 'ベース', level: 5 }], wanted: ['King Gnu', 'キタニタツヤ'], acceptable: ['Mrs. GREEN APPLE'], confirmedAt: '2026-12-14' },
-    { nickname: 'こばやし', enrollmentYear: 2025, instruments: [{ name: 'ギター', level: 4 }, { name: 'ボーカル', level: 2 }], wanted: ['東京事変', 'Mrs. GREEN APPLE'], acceptable: [], confirmedAt: '2026-12-15' },
+    { nickname: 'こばやし', enrollmentYear: 2025, instruments: [{ name: 'ギター', level: 4 }, { name: 'ボーカル', level: 2 }], wanted: ['東京事変', 'Mrs. GREEN APPLE'], acceptable: ['back number', 'サカナクション', 'Ado', 'Creepy Nuts', 'SEKAI NO OWARI', 'ASIAN KUNG-FU GENERATION'], confirmedAt: '2026-12-15' },
     { nickname: 'いとう', enrollmentYear: null, instruments: [{ name: 'ベース', level: 3 }], wanted: ['東京事変'], acceptable: ['キタニタツヤ', 'ヨルシカ'], confirmedAt: '2026-12-01' },
     { nickname: 'わたなべ', enrollmentYear: 2026, instruments: [{ name: 'ギター', level: 2 }], wanted: ['スピッツ'], acceptable: ['東京事変'], confirmedAt: '2026-12-13' },
-    { nickname: 'Kenta', enrollmentYear: 2024, instruments: [{ name: 'サックス', level: 3 }, { name: 'キーボード', level: 1 }], wanted: ['ずっと真夜中でいいのに。', '東京事変'], acceptable: [], confirmedAt: '2026-12-02' },
+    { nickname: 'Kenta', enrollmentYear: 2024, instruments: [{ name: 'サックス', level: 3 }, { name: 'キーボード', level: 1 }], wanted: ['ずっと真夜中でいいのに。', '東京事変'], acceptable: ['RADWIMPS', 'BUMP OF CHICKEN', 'ONE OK ROCK', 'Vaundy', 'あいみょん'], confirmedAt: '2026-12-02' },
     { nickname: 'ゆい', enrollmentYear: 2026, instruments: [], wanted: ['YOASOBI'], acceptable: ['東京事変', 'ヨルシカ', 'King Gnu', 'Official髭男dism', 'スピッツ'], confirmedAt: '2026-12-11' }
   ];
+  // 部員が多いときの候補の数を見るための人（サンプルのバンド名を 30 件ずつ）
+  var sample = function (prefix) { return Array.from({ length: 30 }, function (_, i) { return prefix + ('0' + (i + 1)).slice(-2); }); };
+  board.push({ nickname: 'たくさん', enrollmentYear: 2025, instruments: [{ name: 'ギター', level: 3 }], wanted: sample('サンプルバンド'), acceptable: sample('Sample Band '), confirmedAt: '2026-12-09' });
   if (scenario === 'empty') board = [];
   var mine = scenario === 'new' ? null : {
     nickname: 'たなか', enrollmentYear: 2025,

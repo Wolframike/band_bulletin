@@ -74,7 +74,7 @@ test('サーバーと同じ上限・禁止文字・比較用のキー', () => {
     yearMin: gas.run('ENROLLMENT_YEAR_MIN_'),
   });
   assert.equal(BB.FORBIDDEN_CHARS.source, gas.run('FORBIDDEN_CHARS_.source'));
-  const samples = ['ＫＩＮＧ　ＧＮＵ', ' King  Gnu ', 'ｷﾞﾀｰ', '℃-ute', 'Mrs.\tGREEN APPLE', 'ﾖﾙｼｶ'];
+  const samples = ['ＫＩＮＧ　ＧＮＵ', ' King  Gnu ', 'ｷﾞﾀｰ', '℃-ute', 'Mrs.\tGREEN APPLE', 'ﾖﾙｼｶ', 'ASIAN KUNG-FU GENERATION', 'ずっと真夜中でいいのに。', "B'z", 'L’Arc～en～Ciel', 'King & Prince', '!!!', '★', 'スーパー・ビーバー'];
   for (const s of samples) {
     assert.equal(BB.textKey(s), gas.run(`textKey_(${JSON.stringify(s)})`), s);
   }
@@ -170,6 +170,52 @@ test('並べ替えのドラッグで入る位置：先の端が隣の行の中�
   assert.equal(BB.dropIndex(tops, heights, 2, 97 - 25), 1);
   // 2行より先まで動かせば、まとめて動く
   assert.equal(BB.dropIndex(tops, heights, 0, 97 + 1), 2);
+});
+
+test('バンド別の候補をすべて表示：上限なしで、全員の「やりたい」「興味あり」の和集合を同じ順番で返す', () => {
+  const profiles = [
+    { wanted: ['A1', 'A2', 'A3', 'A4', 'A5'], acceptable: ['B1', 'B2'] },
+    { wanted: ['a1', 'C1', 'C2'], acceptable: ['A2', 'B3'] },
+    { wanted: [], acceptable: ['D1'] },
+  ];
+  const index = BB.buildArtistIndex(profiles);
+  const all = plain(BB.suggest(index, '', [], Infinity));
+  // 表記の違い（A1 と a1）は1つにまとめ、重複なし
+  assert.equal(all.length, 11);
+  assert.deepEqual([...all].sort(), ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2', 'B3', 'C1', 'C2', 'D1']);
+  // 上限ありのときは、すべて表示の先頭と同じものが出る
+  assert.deepEqual(plain(BB.suggest(index, '', [], 8)), all.slice(0, 8));
+  // 入力があれば、合うものだけを全部
+  assert.deepEqual(plain(BB.suggest(index, 'b', [], Infinity)).sort(), ['B1', 'B2', 'B3']);
+});
+
+test('比較用のキー：大文字・小文字、空白の有無、句読点・ハイフン・括弧などの読まない文字は区別しない。別のバンドはまとめない', () => {
+  const same = [
+    ['King Gnu', 'KingGnu', 'KING GNU', 'ｋｉｎｇ　ｇｎｕ', 'king-gnu'],
+    ['Mrs. GREEN APPLE', 'Mrs GREEN APPLE', 'mrs.greenapple'],
+    ['ASIAN KUNG-FU GENERATION', 'ASIAN KUNG FU GENERATION', 'asiankungfugeneration'],
+    ['ずっと真夜中でいいのに。', 'ずっと真夜中でいいのに', 'ずっと、真夜中でいいのに'],
+    ["B'z", 'Bz', 'B’z'],
+    ['L’Arc～en～Ciel', "L'Arc〜en〜Ciel", 'larcenciel'],
+    ['ゲスの極み乙女。', 'ゲスの極み乙女', '「ゲスの極み乙女」'],
+    ['スーパー・ビーバー', 'スーパービーバー', 'スーパー ビーバー'],
+  ];
+  for (const group of same) {
+    for (const s of group) assert.equal(BB.textKey(s), BB.textKey(group[0]), s);
+  }
+  // 読む記号・長音は区別する。読まない文字だけの名前は、そのままの形で比べる
+  assert.notEqual(BB.textKey('King & Prince'), BB.textKey('King Prince'));
+  assert.notEqual(BB.textKey('スーパー'), BB.textKey('スパ'));
+  assert.equal(BB.textKey('!!!'), '!!!');
+  assert.notEqual(BB.textKey('★'), BB.textKey('♪'));
+  // ★ ♪ ° などの記号は残す（℃ は NFKC で °C になる。° を除くと ℃-ute と Cute が同じになってしまう）
+  assert.notEqual(BB.textKey('℃-ute'), BB.textKey('Cute'));
+  assert.notEqual(BB.textKey('★STAR'), BB.textKey('STAR'));
+  // 候補と重複の判定も、このキーでまとめる
+  const index = BB.buildArtistIndex([{ wanted: ['Mrs. GREEN APPLE'], acceptable: [] }, { wanted: ['Mrs GREEN APPLE', 'Mrs.GREEN APPLE'], acceptable: [] }, { wanted: ['Mrs GREEN APPLE'], acceptable: [] }]);
+  assert.deepEqual(plain(index.map((e) => [e.name, e.count])), [['Mrs GREEN APPLE', 4]]);
+  const d = draft({ wanted: ['ASIAN KUNG-FU GENERATION'] });
+  assert.match(BB.addArtist(d, 'asian kung fu generation', 'acceptable').message, /すでに「やりたい」に入っています/);
 });
 
 test('候補：いちばん多い表記を代表にし、先頭一致・登録の多い順。追加済みは出さない', () => {

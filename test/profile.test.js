@@ -184,6 +184,7 @@ const INVALID = [
   ['楽器が11件', input({ instruments: Array.from({ length: 11 }, (_, i) => ({ name: '楽器' + i, level: 1 })) })],
   ['同じ楽器（半角カナ）', input({ instruments: [{ name: 'ギター', level: 3 }, { name: 'ｷﾞﾀｰ', level: 2 }] })],
   ['同じバンドが両方の分類に（全角・大文字小文字の違い）', input({ wanted: ['King Gnu'], acceptable: ['ＫＩＮＧ　ＧＮＵ'] })],
+  ['同じバンドが両方の分類に（空白・句読点・ハイフンの違い）', input({ wanted: ['ASIAN KUNG-FU GENERATION'], acceptable: ['asiankungfu generation。'] })],
   ['バンドが31件', input({ wanted: Array.from({ length: 31 }, (_, i) => 'A' + i) })],
   ['バンド名が51文字', input({ wanted: [longArtist] })],
   ['バンド名が文字列でない', input({ wanted: [1] })],
