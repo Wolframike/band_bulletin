@@ -305,6 +305,14 @@ test('部員一覧：条件なし・更新順は受け取った順のまま', ()
   assert.deepEqual(filter({}), [0, 1, 2, 3, 4]);
 });
 
+test('部員一覧：並び順の初期値は更新順（画面の状態と選択欄の両方）', () => {
+  assert.match(HTML, /var ui = \{[^}]*\bsort: 'recent'/);
+  const select = HTML.match(/<md-outlined-select id="sort"[\s\S]*?<\/md-outlined-select>/)[0];
+  const selected = select.match(/<md-select-option [^>]*\bselected\b[^>]*>/g);
+  assert.equal(selected.length, 1);
+  assert.match(selected[0], /value="recent"/);
+});
+
 test('部員一覧：検索はニックネームとバンド名の一部。全角・半角と大文字・小文字は区別しない', () => {
   assert.deepEqual(filter({ query: 'KING' }), [0, 1]);
   assert.deepEqual(filter({ query: 'ｋｅｎ' }), [2]);

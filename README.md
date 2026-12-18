@@ -6,7 +6,7 @@ The app runs entirely on Google Apps Script and Google Sheets, so hosting costs 
 
 ## Status
 
-- Live: deployment version 20 (2026-12-18). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
+- Live: deployment version 21 (2026-12-18). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
 - Next: Phase 5, testing with members and the release.
 
 ## Architecture
@@ -224,6 +224,7 @@ clasp -u circle update-deployment <deploymentId> -d "<summary>"
 | 18 | 2026-12-18 | 「部員一覧で見る」 opens the full list instead of a search for your own nickname (ADR-008) |
 | 19 | 2026-12-18 | Drag to reorder the bands within 「やりたい」 and 「興味あり」 in the editor (ADR-006) |
 | 20 | 2026-12-18 | 「候補をすべて表示」 opens all band candidates in a dialog; comparisons ignore spaces and punctuation (ADR-005, ADR-008) |
+| 21 | 2026-12-18 | The member list opens sorted by most recently updated (ADR-008) |
 
 ### Resources
 

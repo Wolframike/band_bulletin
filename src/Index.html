@@ -223,8 +223,8 @@
           </md-outlined-segmented-button-set>
           <md-outlined-select id="sort" class="dense" label="並び順">
             <!-- 欄には短い表記（display-text）を出す。幅 360px の端末でも1行に収めるため -->
-            <md-select-option value="level" display-text="修練度順" selected><div slot="headline">修練度の高い順</div></md-select-option>
-            <md-select-option value="recent" display-text="更新順"><div slot="headline">更新の新しい順</div></md-select-option>
+            <md-select-option value="level" display-text="修練度順"><div slot="headline">修練度の高い順</div></md-select-option>
+            <md-select-option value="recent" display-text="更新順" selected><div slot="headline">更新の新しい順</div></md-select-option>
           </md-outlined-select>
         </div>
       </div>
@@ -1760,7 +1760,7 @@ var BB = (function () {
   var BOARD_MAX_AGE_MS = 10 * 60 * 1000;
   function boardOld() { return Date.now() - boardLoadedAt > BOARD_MAX_AGE_MS; }
   // instruments：絞り込む楽器の分類（主要楽器の順）。match：2つ以上選んだときの扱い（'any' どれか弾ける／'all' 全部弾ける）
-  var ui = { tab: 'members', query: '', instruments: [], match: 'any', wantedOnly: false, sort: 'level', layout: 'rows', artistWantedOnly: false };
+  var ui = { tab: 'members', query: '', instruments: [], match: 'any', wantedOnly: false, sort: 'recent', layout: 'rows', artistWantedOnly: false };
 
   function setBoardData(data) {
     boardGen++;
