@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
   <!-- アイコン（Material Symbols）。使う分だけを読み込む（icon_names はアルファベット順。docs/decisions.md ADR-008） -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_back,chevron_right,search,tune,view_agenda,view_list&display=block">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&icon_names=arrow_back,chevron_right,drag_handle,search,tune,view_agenda,view_list&display=block">
   <!-- 画面の部品（Material Web）。本文の要素より先に定義する -->
   <?!= materialWeb ?>
   <style>
@@ -99,6 +99,14 @@
     /* バンドの一覧は、Material の密度 -4（1段階 4px。行の高さ 56px → 40px） */
     .entries.compact .entry-head { min-height: 40px; padding: 4px 4px 4px 16px; }
     .entries.compact .entry.empty { padding: 8px 16px; }
+    /* バンドの並べ替えの取っ手（Material Design 2「Lists」の Reorder：項目の右端の操作で、ドラッグして動かす）。
+       指で取っ手を動かすとき、画面が送られず、文字の選択やメニューも出ないようにする */
+    md-icon-button.drag-handle { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+    /* ドラッグ中の項目：Material Web のリスト項目のトークン（list-item-dragged-*）の値。
+       影は elevation level4、state layer は on-surface で不透明度 0.12（pressed と同じ）。他の行の上に重ねる */
+    .entry { position: relative; }
+    .entry.dragging { z-index: 1; background: var(--md-sys-color-surface); --md-elevation-level: 4; }
+    .entry.dragging::before { content: ''; position: absolute; inset: 0; background: var(--md-sys-color-on-surface); opacity: 0.12; pointer-events: none; }
     /* 名前の右に並べるボタン（移す・削除） */
     .entry-end { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     /* 一覧のボタンは M3 のボタンの XS の大きさ（高さ 32px、左右 12px。文字の大きさは同じ label-large） */
@@ -510,6 +518,29 @@ var BB = (function () {
     return { ok: true };
   }
 
+  /** 同じ分類の中で、from 番目を to 番目へ動かす（並べ替え）。動かさないときは ok: false。 */
+  function reorderArtist(d, listName, from, to) {
+    var list = d[listName];
+    var valid = function (i) { return Number.isInteger(i) && i >= 0 && i < list.length; };
+    if (!list || !valid(from) || !valid(to) || from === to) return { ok: false };
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    return { ok: true };
+  }
+
+  /**
+   * 並べ替えのドラッグで、動かしている行が入る位置。
+   * tops・heights は始めた時点の各行の上端と高さ、from は動かしている行、top はその行の今の上端。
+   * 動かしている行の先の端（下へなら下端、上へなら上端）が隣の行の中央を越えたら、その行と入れ替わる。
+   * （中央どうしで比べると、一覧の端の行と入れ替われないことがあった。運営の報告、2026-12-18）
+   */
+  function dropIndex(tops, heights, from, top) {
+    var bottom = top + heights[from];
+    var to = from;
+    for (var i = from + 1; i < tops.length; i++) if (bottom > tops[i] + heights[i] / 2) to = i;
+    for (var j = from - 1; j >= 0; j--) if (top < tops[j] + heights[j] / 2) to = j;
+    return to;
+  }
+
   function artistKeys(d) { return d.wanted.concat(d.acceptable).map(textKey); }
 
   /** 掲示板のプロフィールから、バンド名の候補の一覧を作る（indexArtistNames 参照）。 */
@@ -711,7 +742,7 @@ var BB = (function () {
     emptyDraft: emptyDraft, coerceDraft: coerceDraft, draftFromProfile: draftFromProfile,
     toSaveInput: toSaveInput, draftKey: draftKey,
     hasInstrument: hasInstrument, addInstrument: addInstrument,
-    findArtist: findArtist, addArtist: addArtist, moveArtist: moveArtist, artistKeys: artistKeys,
+    findArtist: findArtist, addArtist: addArtist, moveArtist: moveArtist, reorderArtist: reorderArtist, dropIndex: dropIndex, artistKeys: artistKeys,
     buildArtistIndex: buildArtistIndex, indexArtistNames: indexArtistNames, suggest: suggest, validateDraft: validateDraft,
     jstYear: jstYear, formatDate: formatDate, previewProfile: previewProfile,
     OTHER_GROUP: OTHER_GROUP, instrumentGroup: instrumentGroup, levelText: levelText, levelFor: levelFor,
@@ -1246,15 +1277,134 @@ var BB = (function () {
           afterChange();
         }, name + 'を' + toLabel + '移す');
         move.className = 'mini ' + (listName === 'wanted' ? 'to-acceptable' : 'to-wanted');
-        list.appendChild(entry(name, function () {
+        var li = entry(name, function () {
           ed.draft[listName].splice(index, 1);
           renderArtists();
           renderSuggest();
           afterChange();
-        }, move));
+        }, move);
+        // 2件以上あれば、右端に並べ替えの取っ手を出す
+        if (names.length > 1) li.querySelector('.entry-end').appendChild(reorderHandle(listName, index, name));
+        list.appendChild(li);
       });
       $(listName + '-count').textContent = '（' + names.length + '/' + BB.LIMITS.artistsPerList + '）';
     });
+  }
+
+  // --- バンドの並べ替え -------------------------------------------------------
+  // 取っ手をドラッグすると、その行が指についてきて、他の行はよける。離すと、その位置へ滑って順番が決まる。
+  // 取っ手に移動して上下の矢印キーを押しても、1つずつ動く（ドラッグできない利用者のため）。
+  function reorderHandle(listName, index, name) {
+    var b = el('md-icon-button', 'drag-handle');
+    b.setAttribute('aria-label', name + 'の順番を変える（ドラッグか、上下の矢印キー）');
+    b.appendChild(el('md-icon', '', 'drag_handle'));
+    b.addEventListener('pointerdown', function (e) { startDrag(e, listName, index, b); });
+    b.addEventListener('keydown', function (e) {
+      var to = e.key === 'ArrowUp' ? index - 1 : e.key === 'ArrowDown' ? index + 1 : null;
+      if (to === null) return;
+      e.preventDefault();
+      if (!BB.reorderArtist(ed.draft, listName, index, to).ok) return;
+      renderArtists();
+      afterChange();
+      // 動かした先の取っ手に、続けて操作できるよう戻る（部品の描画が済んでから）
+      var moved = $(listName + '-list').querySelectorAll('.drag-handle')[to];
+      if (moved) moved.updateComplete.then(function () { moved.focus(); });
+    });
+    return b;
+  }
+
+  var drag = null;
+  var settling = false;
+  var DRAG_EDGE_PX = 64;
+  var DRAG_SCROLL_PX = 8;
+  // 動きは Material Web のトークン：motion の duration-short4（200ms）と easing-standard
+  var DRAG_MOTION_MS = 200;
+  var DRAG_MOTION = 'transform ' + DRAG_MOTION_MS + 'ms cubic-bezier(0.2, 0, 0, 1)';
+
+  function startDrag(e, listName, index, handle) {
+    if (drag || settling || !ed || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    var li = handle.closest('li');
+    var rows = Array.prototype.slice.call(li.parentNode.children);
+    var scroll = window.scrollY;
+    drag = {
+      editor: ed, listName: listName, from: index, to: index, li: li, rows: rows,
+      // 始めた時点の各行の位置（文書の座標）。行を動かしている間も、これを基準にする
+      tops: rows.map(function (r) { return r.getBoundingClientRect().top + scroll; }),
+      heights: rows.map(function (r) { return r.offsetHeight; }),
+      startY: e.clientY + scroll, y: e.clientY, pointerId: e.pointerId, raf: 0
+    };
+    li.classList.add('dragging');
+    li.appendChild(el('md-elevation'));
+    // 他の行は、よけるときに滑らかに動く
+    rows.forEach(function (r) { if (r !== li) r.style.transition = DRAG_MOTION; });
+    // 指やマウスの動きを取っ手に集め、通り過ぎた他の取っ手が反応しないようにする（Pointer Events の pointer capture）
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても、文書で受け取る */ }
+    document.addEventListener('pointermove', onDragMove);
+    document.addEventListener('pointerup', endDrag);
+    document.addEventListener('pointercancel', endDrag);
+    drag.raf = requestAnimationFrame(dragTick);
+  }
+  function onDragMove(e) {
+    if (drag && e.pointerId === drag.pointerId) drag.y = e.clientY;
+  }
+  function dragTick() {
+    if (!drag) return;
+    var d = drag;
+    var n = d.rows.length;
+    // 画面の上下の端（下は保存の帯の上）に近づいたら、一覧の端が見えるまで画面を送る
+    // （保存の帯は position: fixed なので、表示中かは offsetParent ではなく getClientRects で見る）
+    var bar = document.querySelector('.savebar');
+    var bottom = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : window.innerHeight;
+    var listTop = d.tops[0] - window.scrollY;
+    var listBottom = d.tops[n - 1] + d.heights[n - 1] - window.scrollY;
+    if (d.y < DRAG_EDGE_PX && listTop < 0) window.scrollBy(0, -DRAG_SCROLL_PX);
+    else if (d.y > bottom - DRAG_EDGE_PX && listBottom > bottom) window.scrollBy(0, DRAG_SCROLL_PX);
+    // 動かしている行は指についてくる（一覧の外へは出さない）
+    var minTop = d.tops[0];
+    var maxTop = d.tops[n - 1] + d.heights[n - 1] - d.heights[d.from];
+    var top = Math.max(minTop, Math.min(maxTop, d.tops[d.from] + d.y + window.scrollY - d.startY));
+    d.li.style.transform = 'translateY(' + (top - d.tops[d.from]) + 'px)';
+    // 入る位置までの行が、1つ分よける
+    var to = BB.dropIndex(d.tops, d.heights, d.from, top);
+    d.to = to;
+    var h = d.heights[d.from];
+    d.rows.forEach(function (r, k) {
+      if (k === d.from) return;
+      var shift = k > d.from && k <= to ? -h : k < d.from && k >= to ? h : 0;
+      r.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+    });
+    d.raf = requestAnimationFrame(dragTick);
+  }
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    var d = drag;
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    document.removeEventListener('pointermove', onDragMove);
+    document.removeEventListener('pointerup', endDrag);
+    document.removeEventListener('pointercancel', endDrag);
+    // ブラウザが操作を取り消した（pointercancel）なら、元の位置へ戻す
+    if (e.type === 'pointercancel') d.to = d.from;
+    // 決まった位置へ滑らせてから、順番を変えて描き直す
+    var offset = 0;
+    for (var i = Math.min(d.from, d.to); i <= Math.max(d.from, d.to); i++) if (i !== d.from) offset += d.heights[i];
+    if (d.to < d.from) offset = -offset;
+    d.rows.forEach(function (r, k) {
+      if (k === d.from) return;
+      var shift = k > d.from && k <= d.to ? -d.heights[d.from] : k < d.from && k >= d.to ? d.heights[d.from] : 0;
+      r.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+    });
+    d.li.style.transition = DRAG_MOTION;
+    d.li.style.transform = 'translateY(' + offset + 'px)';
+    settling = true;
+    setTimeout(function () {
+      settling = false;
+      // その間に編集画面が作り直された（保存の応答・ログアウト等）なら、何もしない
+      if (ed !== d.editor || !d.li.isConnected) return;
+      if (BB.reorderArtist(ed.draft, d.listName, d.from, d.to).ok) afterChange();
+      renderArtists();
+    }, DRAG_MOTION_MS);
   }
 
   function renderSuggest() {

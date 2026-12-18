@@ -133,6 +133,45 @@ test('バンドの分類の移動', () => {
   assert.deepEqual(plain(full.wanted), ['X']);
 });
 
+test('バンドの並べ替え：同じ分類の中で動かし、保存する内容の順番も変わる。範囲外・同じ位置は動かさない', () => {
+  const d = draft({ wanted: ['A', 'B', 'C'], acceptable: ['D', 'E'] });
+  const before = BB.draftKey(d);
+  assert.equal(BB.reorderArtist(d, 'wanted', 2, 0).ok, true);
+  assert.deepEqual(plain(d.wanted), ['C', 'A', 'B']);
+  assert.equal(BB.reorderArtist(d, 'wanted', 0, 2).ok, true);
+  assert.deepEqual(plain(d.wanted), ['A', 'B', 'C']);
+  assert.equal(BB.reorderArtist(d, 'acceptable', 0, 1).ok, true);
+  assert.deepEqual(plain(d.acceptable), ['E', 'D']);
+  // 順番だけの違いも「保存していない変更」になり、保存する内容に順番が入る
+  assert.notEqual(BB.draftKey(d), before);
+  assert.deepEqual(plain(BB.toSaveInput(d).acceptable), ['E', 'D']);
+  for (const [from, to] of [[1, 1], [-1, 0], [0, 3], [3, 0], [0.5, 1], [0, '1'], [null, 0]]) {
+    assert.equal(BB.reorderArtist(d, 'wanted', from, to).ok, false, from + '→' + to);
+  }
+  assert.equal(BB.reorderArtist(d, 'nothing', 0, 1).ok, false);
+  assert.deepEqual(plain(d.wanted), ['A', 'B', 'C']);
+});
+
+test('並べ替えのドラッグで入る位置：先の端が隣の行の中央を越えたら入れ替わり、一覧の両端にも届く', () => {
+  // 1行目は区切り線が無いので 1px 低い（本物の画面と同じ）
+  const heights = [48, 49, 49, 49];
+  const tops = [0, 48, 97, 146];
+  const bottomLimit = 146 + 49;
+  // 一覧の上端・下端まで動かせば、端に入る（以前は中央どうしで比べていて、届かなかった）
+  assert.equal(BB.dropIndex(tops, heights, 3, 0), 0);
+  assert.equal(BB.dropIndex(tops, heights, 2, 0), 0);
+  assert.equal(BB.dropIndex(tops, heights, 0, bottomLimit - 48), 3);
+  assert.equal(BB.dropIndex(tops, heights, 1, bottomLimit - 49), 3);
+  // 隣の行の中央を越えるまでは動かない。越えたら1つ動く
+  assert.equal(BB.dropIndex(tops, heights, 1, 48), 1);
+  assert.equal(BB.dropIndex(tops, heights, 1, 48 + 24), 1);
+  assert.equal(BB.dropIndex(tops, heights, 1, 48 + 25), 2);
+  assert.equal(BB.dropIndex(tops, heights, 2, 97 - 24), 2);
+  assert.equal(BB.dropIndex(tops, heights, 2, 97 - 25), 1);
+  // 2行より先まで動かせば、まとめて動く
+  assert.equal(BB.dropIndex(tops, heights, 0, 97 + 1), 2);
+});
+
 test('候補：いちばん多い表記を代表にし、先頭一致・登録の多い順。追加済みは出さない', () => {
   const index = BB.buildArtistIndex([
     { wanted: ['King Gnu', '東京事変'], acceptable: ['ヨルシカ'] },
