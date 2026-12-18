@@ -6,7 +6,7 @@ The app runs entirely on Google Apps Script and Google Sheets, so hosting costs 
 
 ## Status
 
-- Live: deployment version 17 (2026-12-17). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
+- Live: deployment version 18 (2026-12-18). Phases 0–4 are done: sign-in, profile storage, the profile editor, the board, listing resets, and the change log.
 - Next: Phase 5, testing with members and the release.
 
 ## Architecture
@@ -221,6 +221,7 @@ clasp -u circle update-deployment <deploymentId> -d "<summary>"
 | 14, 15 | 2026-12-17 | Temporary measurement deployments for the Sheets API; deleted after use, never served to members (ADR-013) |
 | 16 | 2026-12-17 | The board reads its three sheets with one Sheets API call, falling back to `SpreadsheetApp` (ADR-013) |
 | 17 | 2026-12-17 | UI wording: 「アーティスト」 is now 「バンド」 (ADR-007) |
+| 18 | 2026-12-18 | 「部員一覧で見る」 opens the full list instead of a search for your own nickname (ADR-008) |
 
 ### Resources
 

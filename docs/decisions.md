@@ -467,7 +467,9 @@ Spreadsheet に紐付いた（コンテナバインド）スクリプトでは�
   - 要件 4.5 は「楽器の最低修練度」での絞り込みと、その例（「ギターの修練度が Lv.3 以上」）を挙げている。受け入れテスト 12 の「修練度」も同じである。この指示はそれと食い違う。
   - 代わりに、楽器を選んで修練度の高い順に並べれば、条件を満たす人が上に来る。ただし、厳密な絞り込みではない。
 - **アーティスト別**（要件 4.6）：入力に合うアーティストを候補の札で出し、1つに決まったら楽器ごとの候補者を出す。同じ人が複数の楽器を弾くなら、それぞれの楽器に出す。楽器を登録していない人は「楽器の登録なし」にまとめる。組の中は「やりたい」が先、次に修練度の高い順。
-- **保存後の導線**（要件 12.2）：保存して掲示板に載ったら「部員一覧で見る」を出す。押すと、自分のニックネームで検索した状態の部員一覧を、取り直して開く。
+- **保存後の導線**（要件 12.2）：保存して掲示板に載ったら「部員一覧で見る」を出す。押すと、検索と絞り込みを外した部員一覧を、取り直して開く。
+  - 当初は、自分のニックネームで検索した状態で開いた。その検索が後まで残り、「部員一覧に戻ると自分しか出ない」と報告された（運営の報告、2026-12-18、iPhone。PC のプレビューでも同じ）。そのため、検索を外して開くように変えた。
+  - 差分の監査（`security-audit` の diff review、Opus 5.5 の1つ、バージョン17からの差分）は指摘0件。コメントの不正確さの指摘を受けて、コメントだけ直した。2026-12-18、バージョン18としてデプロイした（バックアップは `backup/20261218-165543-v18-deploy/`、戻すときは `-V 17`）。本番の画面での確認は、運営の指示で中断し、まだしていない。
 - **タブの題名は「部員一覧」**：題名はページを作るときにサーバーが決める（`HtmlOutput.setTitle`）。画面は別の配信元の iframe の中で動くので、画面ごとには変えられない。そのため、最初に開く画面の名前にした。
 
 ### 受け入れたこと
@@ -796,6 +798,47 @@ Spreadsheet に紐付いた（コンテナバインド）スクリプトでは�
 
 ---
 
+## ADR-014 OAuth の公開ステータスを「テスト中」のままにする
+
+2026-12-18。資料は Google のヘルプ（同日に確認。引用は原文）。
+
+### 背景
+
+- 公開ステータスは「テスト中」である。ブランド確認（アプリ名とロゴを出すための確認）の条件を満たせないので、本番公開していない。
+- それでも、テストユーザーに登録していない人がログインできた（運営が人に試してもらった結果、2026-12-18）。
+- 運営の見立て：ログインした人がテストユーザーとして数えられ、100人で止まるのではないか。
+
+### 資料で確かめたこと
+
+- テスト中の上限は、登録したテストユーザーの数である。"Projects configured with a publishing status of Testing are limited to up to 100 test users listed in the OAuth consent screen."（https://support.google.com/cloud/answer/15549945）
+- `openid`・`email`・`profile` だけを求めるリクエストには例外がある。"your users do not need to be in the trusted user list, they will not see a warning message, and their authorizations will not expire after 7 days."（同上）
+  - このアプリは `openid email` だけを求める（`src/Config.js` の `OAUTH_SCOPE_`）。未登録の人がログインできたのは、この例外どおりである。
+- プロジェクトの生涯で数える上限（user cap）は、確認されていないアプリの画面を出すアプリに対するものである。
+  - 対象の定義："An unverified app is an app or Apps Script that requests a sensitive or restricted OAuth scope"（https://support.google.com/cloud/answer/7454865）
+  - 上限の表："Apps that present the unverified app screen to users" ／ "100 new users in total, after the app presents the unverified app screen"（同上、15549945）
+  - 「openid・email だけのアプリには上限がない」と1文で書いた所は見つけていない。上の定義からの推論である。
+- 本番公開でブランド確認がないと、アプリ名は出ない。"Without verification, only your application domain will be visible to users."（https://support.google.com/cloud/answer/15549049）
+- ブランド確認には、所有を証明したドメインのホームページが要る。"The homepage must be hosted on a verified domain you own"（https://support.google.com/cloud/answer/13464321）
+- プロジェクトで使うドメインは、登録が要る。"All domains used in your project, whether in the branding page or client configuration pages must be pre-registered here."（15549049）。リダイレクト先の `script.google.com` を登録できるか、免除されるかは書かれていない。
+
+### 決定
+
+- 公開ステータスは「テスト中」のままにする。本番公開しても、ログインできる人は増えない（すでに誰でも Google の画面を通れる）。アプリ名が Google の画面に出なくなり、ドメインの登録を求められるおそれがある。
+- 100人で止まるという見立ては、資料からは支持されない。そのための移行（GitHub Pages など）はしない。
+
+### 長く動かすうえでの危険と備え
+
+- **運営アカウントの削除**："An inactive Google Account is an account that has not been used within a 2-year period."（https://support.google.com/accounts/answer/12418290）。スクリプトが動くことや、他の人が Web アプリを使うことが「使った」に入るかは書かれていない。
+  - 備え：年に1回、運営アカウントでログインする（`docs/admin.md`）。
+- **Google が例外をやめる、慶應が外部のアプリを止める**：掲示板は見られ続け、止まるのはログイン（登録・編集）だけである。
+  - 備え：そのときに Email OTP に切り替える（ADR-001「Email OTP への切り替え（要件 7）」）。GAS のメール送信は、無料のアカウントで1日100人まで（https://developers.google.com/apps-script/guides/services/quotas の "100* / day"）。今は作らない。
+
+### 採らなかった案
+
+- **GitHub Pages に画面を置く**：本人確認と保存先は別に要る。Google ログインを使う限り、同じ同意画面の規則に従う。ブランド確認のドメインに `github.io` を使えるかは書かれていない。独自ドメインは有料。
+- **慶應のアカウントでスクリプトを持つ**：同じドメインの利用者なら、ログイン画面なしでメールアドレスを取れる（https://developers.google.com/apps-script/reference/base/session の "or belongs to the same Google Workspace domain as the user"）。しかし、持ち主の卒業でアカウントごと消える。
+- **Google フォーム（メールアドレスを「確認済み」で集める）**：同意画面なしで本人のアドレスを取れる（https://support.google.com/docs/answer/139706）。しかし、編集画面（楽器と修練度、バンドの一覧、入力候補）をフォームで作り直すことになり、使い勝手が大きく落ちる。
+
 ## 未確定・未検証の事項（実機検証で確定させる）
 
 | 事項 | 現状 | 確認方法 |
@@ -803,7 +846,7 @@ Spreadsheet に紐付いた（コンテナバインド）スクリプトでは�
 | `/exec` URL をリダイレクトURIとして登録・使用できるか | **使える**（2026-12-10、PC での A2 で確認） | — |
 | Web アプリケーション種別のクライアントで PKCE が受け付けられるか | **受け付けられた**（同上） | — |
 | 慶應アカウントの hd クレームの値 | **`keio.jp`**（同上） | — |
-| 慶應の管理者ポリシーで新規OAuthアプリが許可されるか | 公開ステータス「テスト中」ではブロックされなかった（同上） | 本番公開後も Phase 5 で確認 |
+| 慶應の管理者ポリシーで新規OAuthアプリが許可されるか | 公開ステータス「テスト中」ではブロックされなかった（同上）。テストユーザーに登録していない慶應アカウントも通った（2026-12-18、運営の報告） | ―（テスト中のままにする。ADR-014） |
 | sub が Spreadsheet で桁落ちせず文字列として往復するか | **往復した**（2026-12-10、A4 で確認） | — |
 | iframe 内のストレージが Google 往復後も残るか（iOS Safari 等） | Chromium（PC）では、同じアカウントで往復すれば残る（2026-12-10、Playwright）。複数アカウントでは配信元が変わることがある（ADR-001「受け入れたリスク・制約」）。iOS Safari 等は未確認 | Phase 0 実機（環境情報欄） |
 | 先頭に `'` を付けて書いた `=` `+` `-` `@` 始まりの文字列・`'` 始まりの文字列が、そのままの文字列として読み戻せるか（ADR-005） | **確認済み**（2026-12-16、バージョン5の実機。ADR-005 の「`'` を付ける理由」に記録） | ― |
@@ -817,4 +860,4 @@ Spreadsheet に紐付いた（コンテナバインド）スクリプトでは�
 | Settings に管理者が書いた日時（例：`2027-01-15 00:00`）が、実機の Spreadsheet でどう表示されるか（`getDisplayValues` で読む形。ADR-011） | **読めた**：運営が「追加リセット日時」に `2026-12-17 12:20` の形でそのまま入力し、その時刻にリセットが効いた（2026-12-17、バージョン10、運営の報告）。表示の形そのものは記録していない | ― |
 | GAS の画面（iframe）で、別のアプリから戻ったときに `visibilitychange` が届き、掲示板を取り直すか（ADR-011） | PC の Chromium のプレビューでは、イベントを送ると取り直した（2026-12-17）。実機の iframe・iPhone は未確認 | Phase 4 の実機確認 |
 | LINE アプリ内ブラウザでのログイン | Google は埋め込み型ブラウザからの認可リクエストを禁止している（"A developer must not direct a Google OAuth 2.0 authorization request to an embedded user-agent"）。LINE 内のブラウザでの確認は省略した（2026-12-13 運営判断。慶應アカウントの2段階認証が煩雑で部員は使わないと見込むため）。LINE からは外部ブラウザで開かせる。`openExternalBrowser=1` は LINE Developers「Using LINE URL scheme」の「Opening a URL in an external browser」に記載がある（"Opens target URL, in an external browser."、iOS 版・Android 版の LINE が対象、LIFF の URL では効かない。確認日 2026-12-13） | Phase 0 実機（B4） |
-| 本番公開（In production）時の審査要否・警告画面 | 非機密スコープのみなら審査不要との記載を確認（support.google.com/cloud/answer/13463073）。詳細は未確認 | Phase 5 で公式文書を再確認 |
+| 本番公開（In production）時の審査要否・警告画面 | 非機密スコープのみなら審査不要（support.google.com/cloud/answer/13463073）。ブランド確認がないとアプリ名が出ない（15549049）。**本番公開はしない**（2026-12-18、ADR-014） | ― |

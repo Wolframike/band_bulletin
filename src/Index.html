@@ -1552,9 +1552,10 @@ var BB = (function () {
   $('to-profile').addEventListener('click', function () { go({ s: 'profile' }, 'push'); });
   $('to-board').addEventListener('click', function () { go({ s: 'board', tab: ui.tab }, 'replace'); });
   $('view-on-board').addEventListener('click', function () {
-    // 自分のニックネームで検索した状態で開く（掲示板に ID は無いので、名前で探す）
-    ui.query = ed && ed.profile ? ed.profile.nickname : '';
-    $('member-query').value = ui.query;
+    // 検索と絞り込みを外した部員一覧を開く（このボタンは保存の後にだけ出る。保存で boardStale が立つので、一覧は取り直される）。
+    // 以前は自分のニックネームで検索した状態で開いたが、その検索が残り、一覧に自分しか出ないと誤解された（運営の報告、2026-12-18。ADR-008）
+    ui.query = '';
+    $('member-query').value = '';
     ui.instruments = [];
     ui.match = 'any';
     ui.wantedOnly = false;
